@@ -7,6 +7,7 @@ function registerPlatformIpc({ authService, entitlementService, brandService, us
   ipcMain.handle('tenant:validate-session', (_event, token) => authService.validateSession(token));
   ipcMain.handle('tenant:has-admin', () => authService.hasAdmin());
   ipcMain.handle('tenant:ensure-default-admin', (_event, payload) => authService.ensureDefaultAdmin(payload || {}));
+  ipcMain.handle('tenant:reset-admin-password', (_event, payload) => authService.resetAdminPassword(payload || {}));
 
   // 授权
   ipcMain.handle('tenant:check-entitlement', (_event, payload) => entitlementService.check(payload || {}));

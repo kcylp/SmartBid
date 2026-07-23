@@ -156,6 +156,7 @@ const workspaceDatabaseChannels = [
   'tenant:validate-session',
   'tenant:has-admin',
   'tenant:ensure-default-admin',
+  'tenant:reset-admin-password',
   'tenant:check-entitlement',
   'tenant:get-entitlement',
   'tenant:grant-entitlement',

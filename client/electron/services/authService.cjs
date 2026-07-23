@@ -132,7 +132,35 @@ function createAuthService({ backend = 'local', db }) {
     return { created: true, adminId: id, username: finalUsername };
   }
 
-  return { backend, login, logout, validateSession, ensureDefaultAdmin, hasAdmin };
+  function resetAdminPassword({ username, password, confirmPassword, confirmation } = {}) {
+    const name = String(username || '').trim();
+    if (!name) throw new Error('\u8bf7\u8f93\u5165\u7ba1\u7406\u5458\u7528\u6237\u540d');
+
+    const nextPassword = String(password ?? '');
+    if (nextPassword.length < 8) throw new Error('\u5bc6\u7801\u81f3\u5c11 8 \u4f4d');
+    if (nextPassword !== String(confirmPassword ?? '')) {
+      throw new Error('\u4e24\u6b21\u8f93\u5165\u7684\u5bc6\u7801\u4e0d\u4e00\u81f4');
+    }
+    if (String(confirmation || '').trim().toUpperCase() !== 'RESET') {
+      throw new Error('\u786e\u8ba4\u8bcd\u5fc5\u987b\u586b\u5199 RESET');
+    }
+
+    const admin = db.prepare('SELECT admin_id, username FROM platform_admins WHERE username = ?').get(name);
+    if (!admin) throw new Error('\u672a\u627e\u5230\u7ba1\u7406\u5458\u8d26\u53f7');
+
+    const updatedAt = nowIso();
+    const reset = db.transaction(() => {
+      db.prepare('UPDATE platform_admins SET password_hash = ?, updated_at = ? WHERE admin_id = ?')
+        .run(hashPassword(nextPassword), updatedAt, admin.admin_id);
+      db.prepare("DELETE FROM mt_sessions WHERE subject_type = 'admin' AND subject_id = ?")
+        .run(admin.admin_id);
+    });
+    reset();
+
+    return { success: true, username: admin.username };
+  }
+
+  return { backend, login, logout, validateSession, ensureDefaultAdmin, hasAdmin, resetAdminPassword };
 }
 
 module.exports = { createAuthService };

@@ -587,6 +587,7 @@ export interface CitichicBridge {
     validateSession: (token: string) => Promise<PlatformSession | null>;
     hasAdmin: () => Promise<boolean>;
     ensureDefaultAdmin: (payload: { username?: string; password: string; displayName?: string }) => Promise<{ created: boolean; adminId?: string; username?: string }>;
+    resetAdminPassword: (payload: { username: string; password: string; confirmPassword: string; confirmation: string }) => Promise<{ success: boolean; username: string }>;
     checkEntitlement: (payload: { userId?: string; companyId?: string; feature?: string }) => Promise<PlatformEntitlementCheck>;
     getEntitlement: (payload: { userId?: string; companyId?: string }) => Promise<PlatformEntitlement>;
     grantEntitlement: (payload: { targetType: string; targetId: string; features?: string[]; capacity?: Record<string, number>; expiresAt?: string | null }) => Promise<PlatformEntitlementRecord>;

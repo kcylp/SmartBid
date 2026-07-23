@@ -264,7 +264,7 @@ function SupportModal({ visible, onClose, display }: { visible: boolean; onClose
 
           <div className="support-modal-product">
             <strong>{display.productName}</strong>
-            <span>V1.0 · 2026/07/17</span>
+            <span>1.0.1 · 2026/07/23</span>
           </div>
 
           <div className="support-qr-container">

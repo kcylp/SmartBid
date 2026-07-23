@@ -201,6 +201,7 @@ const bridge = {
     validateSession: (token) => ipcRenderer.invoke('tenant:validate-session', token),
     hasAdmin: () => ipcRenderer.invoke('tenant:has-admin'),
     ensureDefaultAdmin: (payload) => ipcRenderer.invoke('tenant:ensure-default-admin', payload),
+    resetAdminPassword: (payload) => ipcRenderer.invoke('tenant:reset-admin-password', payload),
     checkEntitlement: (payload) => ipcRenderer.invoke('tenant:check-entitlement', payload),
     getEntitlement: (payload) => ipcRenderer.invoke('tenant:get-entitlement', payload),
     grantEntitlement: (payload) => ipcRenderer.invoke('tenant:grant-entitlement', payload),
