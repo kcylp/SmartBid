@@ -1,0 +1,23 @@
+中信重工开诚智能投标专用 (CITICHIC Bid Client)
+=================================================
+
+版权所有 © 2026 中信重工开诚智能装备有限公司 自动化技术部
+开发：kcylp
+
+本软件基于 GNU Affero General Public License v3.0 (AGPL-3.0) 协议。
+完整许可证全文请见随附的 LICENSE 文件。
+
+源代码仓库：
+  https://github.com/kcylp/CITICHIC-Bid-Client
+
+源码获取、构建步骤与依赖说明请参阅上述仓库的 README 文件。
+
+第三方组件
+---------
+本软件使用了若干开源第三方组件（包括但不限于 Electron、React、TypeScript、
+Vite、better-sqlite3、markdown-it、docx 等），各组件的许可证请见其各自仓库
+的 LICENSE 文件或安装目录下的 node_modules。
+
+本软件内嵌 sst/opencode（版本 v1.17.8，GNU AGPL-3.0，
+https://github.com/sst/opencode）作为本地智能体运行时；其预编译二进制随附于
+vendor/opencode 目录，源码与完整许可证请见上述上游仓库。

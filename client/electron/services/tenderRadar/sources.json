@@ -1,0 +1,94 @@
+{
+  "sources": [
+    {
+      "id": "cebpubservice",
+      "name": "中国招标投标公共服务平台",
+      "shortName": "招标投标平台",
+      "enabled": true,
+      "description": "招标公告、中标候选人、中标结果，覆盖最全",
+      "homepage": "https://www.cebpubservice.com/"
+    },
+    {
+      "id": "ccgp",
+      "name": "中国政府采购网",
+      "shortName": "政府采购网",
+      "enabled": true,
+      "description": "政府采购、成交、中标、更正",
+      "homepage": "http://www.ccgp.gov.cn/"
+    },
+    {
+      "id": "ggzy",
+      "name": "全国公共资源交易平台",
+      "shortName": "公共资源平台",
+      "enabled": true,
+      "description": "全国及省市公共资源交易汇总发现源",
+      "homepage": "https://www.ggzy.gov.cn/"
+    },
+    {
+      "id": "stonedt",
+      "name": "思通数据（全国聚合）",
+      "shortName": "思通聚合",
+      "enabled": false,
+      "description": "全国招标信息聚合，需在设置中配置 appId/appSecret 后启用",
+      "homepage": "https://www.stonedt.com/",
+      "requiresToken": true
+    }
+  ],
+  "defaultKeywords": [
+    {
+      "group": "煤矿设备",
+      "words": [
+        "煤矿设备",
+        "煤矿机械",
+        "采煤机",
+        "掘进机",
+        "液压支架",
+        "矿用防爆",
+        "刮板输送机",
+        "煤矿智能化"
+      ]
+    },
+    {
+      "group": "非煤矿山设备",
+      "words": [
+        "矿山设备",
+        "选矿设备",
+        "破碎机",
+        "球磨机",
+        "浮选机",
+        "矿用卡车",
+        "非煤矿山",
+        "露天矿"
+      ]
+    },
+    {
+      "group": "矿山自动化",
+      "words": [
+        "矿用机器人",
+        "巡检机器人",
+        "防爆机器人",
+        "人员定位",
+        "矿井通风",
+        "井下自动化",
+        "综采工作面"
+      ]
+    },
+    {
+      "group": "工业自动化",
+      "words": [
+        "工业机器人",
+        "自动化改造",
+        "智能制造",
+        "机器人集成"
+      ]
+    }
+  ],
+  "fetch": {
+    "intervalMinutes": 30,
+    "pageSize": 20,
+    "maxPagesPerKeyword": 1,
+    "timeoutMs": 20000,
+    "retries": 2,
+    "requestDelayMs": 3000
+  }
+}

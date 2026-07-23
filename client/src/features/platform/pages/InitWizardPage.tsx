@@ -1,0 +1,161 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import logoUrl from '../../../../assets/citic-logo.png';
+
+interface InitWizardPageProps {
+  /** 超管创建成功后回调，由守卫切换到登录态 */
+  onCompleted: () => void;
+}
+
+const MIN_PASSWORD_LENGTH = 8;
+
+function deriveStrengthLabel(score: number): { label: string; tone: 'weak' | 'fair' | 'strong' } {
+  if (score <= 1) return { label: '弱', tone: 'weak' };
+  if (score <= 3) return { label: '中', tone: 'fair' };
+  return { label: '强', tone: 'strong' };
+}
+
+function scorePassword(password: string): number {
+  let score = 0;
+  if (password.length >= MIN_PASSWORD_LENGTH) score += 1;
+  if (password.length >= 14) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+  return Math.min(score, 5);
+}
+
+function InitWizardPage({ onCompleted }: InitWizardPageProps) {
+  const [username, setUsername] = useState('administrator');
+  const [displayName, setDisplayName] = useState('超级管理员');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const passwordScore = useMemo(() => scorePassword(password), [password]);
+  const strength = deriveStrengthLabel(passwordScore);
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+  const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const canSubmit = username.trim().length > 0 && password.length >= MIN_PASSWORD_LENGTH && passwordsMatch && !submitting;
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const result = await window.citichic!.tenant.ensureDefaultAdmin({
+        username: username.trim(),
+        password,
+        displayName: displayName.trim() || undefined,
+      });
+      if (!result.created) {
+        // 极少数情况：并发初始化已由其他实例完成，直接进入登录
+        onCompleted();
+        return;
+      }
+      onCompleted();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : '初始化失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="auth-screen" role="main">
+      <div className="auth-aurora" aria-hidden="true" />
+      <div className="auth-aurora auth-aurora--accent" aria-hidden="true" />
+
+      <form className="auth-card auth-card--wide" onSubmit={handleSubmit}>
+        <div className="auth-brand">
+          <img src={logoUrl} alt="" className="auth-brand-mark" />
+          <div className="auth-brand-copy">
+            <span>中信重工开诚智能装备有限公司</span>
+            <strong>投标专用客户端</strong>
+          </div>
+        </div>
+
+        <div className="auth-card-body">
+          <div className="auth-wizard-badge">首次部署初始化</div>
+          <h1 className="auth-title">设置超级管理员</h1>
+          <p className="auth-subtitle">
+            首次启动需要创建平台超级管理员账号，用于管理部门、用户、授权与品牌配置。密码经 scrypt 哈希后仅存储于本机，不会上传任何服务器。
+          </p>
+
+          <div className="auth-field-row">
+            <label className="auth-field">
+              <span>管理员用户名</span>
+              <input
+                type="text"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                disabled={submitting}
+              />
+            </label>
+            <label className="auth-field">
+              <span>显示名称</span>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="如：超级管理员"
+                disabled={submitting}
+              />
+            </label>
+          </div>
+
+          <label className="auth-field">
+            <span>登录密码</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              autoFocus
+              disabled={submitting}
+            />
+            {password.length > 0 && (
+              <div className={`auth-strength auth-strength--${strength.tone}`}>
+                <span className="auth-strength-bar" data-score={passwordScore} />
+                <em>密码强度：{strength.label}</em>
+              </div>
+            )}
+          </label>
+
+          <label className="auth-field">
+            <span>确认密码</span>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              autoComplete="new-password"
+              disabled={submitting}
+            />
+            {mismatch && <div className="auth-field-hint auth-field-hint--error">两次输入的密码不一致</div>}
+          </label>
+
+          {errorMessage && (
+            <div className="auth-error" role="alert">
+              {errorMessage}
+            </div>
+          )}
+
+          <button type="submit" className="auth-submit" disabled={!canSubmit}>
+            {submitting ? '正在创建…' : '完成初始化'}
+          </button>
+
+          <p className="auth-hint">密码至少 {MIN_PASSWORD_LENGTH} 位，建议混合大小写字母、数字与符号。</p>
+        </div>
+
+        <footer className="auth-footer">
+          <span>Copyright © 2026 中信重工开诚智能装备有限公司 自动化技术部</span>
+          <span>定制开发：kcylp · 基于 AGPL-3.0 协议</span>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+export default InitWizardPage;

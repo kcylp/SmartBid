@@ -1,0 +1,761 @@
+.bid-writing-workbench {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  color: var(--yb-text);
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-top: 3px solid var(--yb-primary);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(25, 29, 38, 0.08);
+  overflow: hidden;
+}
+
+.bid-writing-workbench.is-expanded {
+  min-height: 580px;
+  flex: 1;
+}
+
+.technical-workbench > .bid-writing-workbench {
+  flex: 0 0 auto;
+}
+
+.technical-workbench > .bid-writing-workbench.is-expanded {
+  height: min(520px, 52vh);
+  min-height: 380px;
+  max-height: 60vh;
+}
+
+.bid-writing-header {
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 18px;
+  background: linear-gradient(90deg, #22262d 0%, #2d3139 62%, #383d46 100%);
+  color: #ffffff;
+}
+
+.bid-writing-title-block {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 8px 14px;
+}
+
+.bid-writing-kicker {
+  grid-row: 1 / 3;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding-right: 14px;
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffb0bd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bid-writing-title-block h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.bid-writing-summary {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: #cfd4dd;
+  font-size: 12px;
+}
+
+.bid-writing-summary span {
+  white-space: nowrap;
+}
+
+.bid-writing-summary .is-warning {
+  color: #ffd17a;
+}
+
+.bid-writing-collapse-button,
+.bid-writing-primary-button,
+.bid-writing-secondary-button,
+.bid-writing-icon-button,
+.bid-writing-tabs button {
+  border-radius: 5px;
+  font-weight: 600;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.bid-writing-collapse-button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 13px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.bid-writing-collapse-button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.bid-writing-body {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.bid-writing-sidebar {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(220px, 1fr) auto;
+  border-right: 1px solid var(--yb-border);
+  background: #f5f6f8;
+  overflow: hidden;
+}
+
+.bid-writing-section {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.bid-writing-section + .bid-writing-section {
+  border-top: 1px solid var(--yb-border);
+}
+
+.bid-writing-section-head {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bid-writing-section-head > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.bid-writing-section-head span,
+.bid-writing-section-head strong {
+  color: #222832;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bid-writing-section-head small {
+  color: var(--yb-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.bid-writing-upload-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.bid-writing-upload-row label,
+.bid-writing-upload-row select {
+  width: 100%;
+  min-width: 0;
+}
+
+.bid-writing-upload-row select,
+.bid-writing-section textarea,
+.bid-writing-composer textarea,
+.bid-writing-draft textarea {
+  color: var(--yb-text);
+  background: #ffffff;
+  border: 1px solid #ccd2da;
+  border-radius: 5px;
+  outline: none;
+  resize: vertical;
+}
+
+.bid-writing-upload-row select {
+  height: 36px;
+  padding: 0 36px 0 10px;
+}
+
+.bid-writing-upload-row select:focus,
+.bid-writing-section textarea:focus,
+.bid-writing-composer textarea:focus,
+.bid-writing-draft textarea:focus {
+  border-color: var(--yb-primary);
+  box-shadow: 0 0 0 2px rgba(var(--citichic-brand-primary-rgb), 0.1);
+}
+
+.bid-writing-primary-button,
+.bid-writing-secondary-button {
+  min-height: 34px;
+  padding: 0 13px;
+}
+
+.bid-writing-primary-button {
+  color: #ffffff;
+  background: var(--yb-primary);
+  border: 1px solid var(--yb-primary);
+}
+
+.bid-writing-primary-button:hover:not(:disabled) {
+  background: var(--yb-primary-hover);
+  border-color: var(--yb-primary-hover);
+}
+
+.bid-writing-secondary-button {
+  color: #3c434d;
+  background: #ffffff;
+  border: 1px solid #cbd1d9;
+}
+
+.bid-writing-secondary-button:hover:not(:disabled) {
+  color: var(--yb-primary);
+  background: #fff7f8;
+  border-color: rgba(var(--citichic-brand-primary-rgb), 0.45);
+}
+
+.bid-writing-primary-button:disabled,
+.bid-writing-secondary-button:disabled,
+.bid-writing-collapse-button:disabled,
+.bid-writing-icon-button:disabled,
+.bid-writing-tabs button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.bid-writing-material-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.bid-writing-material {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 30px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-left: 3px solid #aeb5c0;
+  border-radius: 5px;
+}
+
+.bid-writing-material.is-enabled {
+  border-left-color: var(--yb-primary);
+}
+
+.bid-writing-material.is-disabled {
+  background: #f1f2f4;
+  opacity: 0.72;
+}
+
+.bid-writing-material-toggle {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 18px;
+}
+
+.bid-writing-material-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.bid-writing-material-toggle span {
+  position: absolute;
+  inset: 0;
+  background: #aeb5c0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.bid-writing-material-toggle span::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  content: '';
+  background: #ffffff;
+  border-radius: 50%;
+  transition: transform 140ms ease;
+}
+
+.bid-writing-material-toggle input:checked + span {
+  background: var(--yb-primary);
+}
+
+.bid-writing-material-toggle input:checked + span::after {
+  transform: translateX(10px);
+}
+
+.bid-writing-material-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.bid-writing-material-copy strong {
+  overflow: hidden;
+  color: #252b35;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bid-writing-material-copy small {
+  overflow: hidden;
+  color: var(--yb-text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bid-writing-icon-button {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  color: #737b87;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.bid-writing-icon-button:hover:not(:disabled) {
+  color: #a80d26;
+  background: #fff0f2;
+  border-color: #f1c6ce;
+}
+
+.instruction-section textarea {
+  min-height: 96px;
+  max-height: 180px;
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.instruction-section .bid-writing-secondary-button {
+  align-self: flex-end;
+}
+
+.bid-writing-main {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(145px, 0.38fr) minmax(280px, 1fr);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.bid-writing-analysis {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--yb-border);
+  background: #fafbfc;
+}
+
+.bid-writing-analysis-content {
+  min-height: 0;
+  flex: 1;
+  padding-right: 8px;
+  overflow: auto;
+  color: #363d48;
+  font-size: 12px;
+  line-height: 1.62;
+  scrollbar-gutter: stable;
+}
+
+.bid-writing-analysis-content > :first-child,
+.bid-writing-message > :nth-child(2) > :first-child {
+  margin-top: 0;
+}
+
+.bid-writing-analysis-content > :last-child,
+.bid-writing-message > :nth-child(2) > :last-child {
+  margin-bottom: 0;
+}
+
+.bid-writing-editor {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: 42px minmax(0, 1fr);
+}
+
+.bid-writing-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  padding: 0 12px;
+  background: #f5f6f8;
+  border-bottom: 1px solid var(--yb-border);
+}
+
+.bid-writing-tabs > button {
+  padding: 0 14px;
+  color: #69717e;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.bid-writing-tabs > button.is-active {
+  color: var(--yb-primary);
+  background: #ffffff;
+  border-bottom-color: var(--yb-primary);
+}
+
+.bid-writing-tab-actions {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.bid-writing-tab-actions button {
+  padding: 5px 8px;
+  color: #69717e;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+}
+
+.bid-writing-tab-actions button:hover:not(:disabled) {
+  color: var(--yb-primary);
+  background: #fff0f2;
+}
+
+.bid-writing-conversation {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.bid-writing-messages {
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  background: #ffffff;
+  scrollbar-gutter: stable;
+}
+
+.bid-writing-message {
+  width: min(92%, 880px);
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.bid-writing-message.is-user {
+  margin-left: auto;
+  background: #fceff1;
+  border: 1px solid #efcbd1;
+}
+
+.bid-writing-message.is-assistant {
+  background: #f4f6f8;
+  border: 1px solid #dfe3e8;
+}
+
+.bid-writing-message header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  color: #69717e;
+  font-size: 11px;
+}
+
+.bid-writing-message header strong {
+  color: #313843;
+  font-size: 12px;
+}
+
+.bid-writing-message p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bid-writing-composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #f7f8fa;
+  border-top: 1px solid var(--yb-border);
+}
+
+.bid-writing-composer textarea {
+  width: 100%;
+  min-height: 72px;
+  max-height: 160px;
+  padding: 9px 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.bid-writing-composer-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bid-writing-composer-actions > span {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--yb-text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bid-writing-draft {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) 34px auto;
+  padding: 12px 16px 0;
+  background: #f7f8fa;
+}
+
+.bid-writing-draft textarea {
+  width: 100%;
+  min-height: 0;
+  padding: 14px 16px;
+  resize: none;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.bid-writing-draft footer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+  color: var(--yb-text-muted);
+  font-size: 11px;
+}
+
+.bid-writing-draft footer strong {
+  margin-left: auto;
+  color: #b36b00;
+}
+
+.bid-writing-export-status {
+  display: grid;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 10px 16px 12px;
+  color: #334155;
+  background: #eef7f2;
+  border-top: 1px solid #cfe4d8;
+  font-size: 12px;
+}
+
+.bid-writing-export-status.is-error {
+  color: #9f2936;
+  background: #fff3f4;
+  border-top-color: #ecc9ce;
+}
+
+.bid-writing-export-status-head,
+.bid-writing-export-status-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bid-writing-export-status-head > span,
+.bid-writing-export-status-actions > small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bid-writing-export-status progress {
+  width: 100%;
+  height: 5px;
+  accent-color: #287a52;
+}
+
+.bid-writing-export-status-actions button {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  color: #ffffff;
+  background: #287a52;
+  border: 1px solid #1f6844;
+  font-size: 12px;
+}
+
+.bid-writing-export-status-actions button:hover {
+  background: #1f6844;
+}
+
+.bid-writing-export-status ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #8a5b10;
+}
+
+.bid-writing-empty {
+  display: grid;
+  min-height: 66px;
+  place-items: center;
+  padding: 12px;
+  color: var(--yb-text-muted);
+  background: #f7f8fa;
+  border: 1px dashed #ccd2da;
+  border-radius: 5px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.bid-writing-conversation-empty {
+  min-height: 100%;
+}
+
+.business-bid-page {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.business-bid-page > .bid-writing-workbench {
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .bid-writing-body {
+    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+  }
+
+  .bid-writing-title-block {
+    grid-template-columns: auto 1fr;
+  }
+
+  .bid-writing-summary {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 820px) {
+  .bid-writing-workbench.is-expanded,
+  .technical-workbench > .bid-writing-workbench.is-expanded {
+    height: auto;
+    min-height: 720px;
+  }
+
+  .bid-writing-header {
+    align-items: flex-start;
+  }
+
+  .bid-writing-title-block {
+    grid-template-columns: 1fr;
+  }
+
+  .bid-writing-kicker {
+    grid-row: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .bid-writing-summary {
+    grid-column: 1;
+  }
+
+  .bid-writing-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(520px, 1fr);
+    overflow: auto;
+  }
+
+  .bid-writing-sidebar {
+    grid-template-rows: minmax(220px, 360px) auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--yb-border);
+  }
+
+  .bid-writing-main {
+    min-height: 520px;
+  }
+}
+
+@media (max-width: 560px) {
+  .bid-writing-header {
+    flex-direction: column;
+  }
+
+  .bid-writing-collapse-button {
+    width: 100%;
+  }
+
+  .bid-writing-upload-row {
+    grid-template-columns: 1fr;
+  }
+
+  .bid-writing-composer-actions {
+    flex-wrap: wrap;
+  }
+
+  .bid-writing-composer-actions > span {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .bid-writing-composer-actions button {
+    flex: 1;
+  }
+
+  .bid-writing-draft footer span:nth-child(2) {
+    display: none;
+  }
+}

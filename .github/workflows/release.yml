@@ -1,0 +1,103 @@
+name: Release Windows Client
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag, for example v1.0.1'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  OPENCODE_VERSION: ${{ vars.OPENCODE_VERSION || 'v1.17.8' }}
+  RIPGREP_VERSION: ${{ vars.RIPGREP_VERSION || '14.1.1' }}
+  FD_VERSION: ${{ vars.FD_VERSION || 'v10.3.0' }}
+  JQ_VERSION: ${{ vars.JQ_VERSION || 'jq-1.7.1' }}
+
+jobs:
+  release-windows:
+    name: Build and publish Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: client
+        shell: bash
+
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag_name || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare OpenCode runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_VERSION: ${{ env.OPENCODE_VERSION }}
+          RIPGREP_VERSION: ${{ env.RIPGREP_VERSION }}
+          FD_VERSION: ${{ env.FD_VERSION }}
+          JQ_VERSION: ${{ env.JQ_VERSION }}
+        run: |
+          node scripts/prepare-opencode-binary.cjs --platform win32 --arch x64
+          node scripts/verify-opencode-binary.cjs --platform win32 --arch x64
+          node scripts/prepare-opencode-tools.cjs --platform win32 --arch x64
+          node scripts/verify-opencode-tools.cjs --platform win32 --arch x64
+
+      - name: Rebuild and smoke test native dependencies
+        run: |
+          npm run postinstall
+          npm run smoke:electron-native
+
+      - name: Sync package version from tag
+        env:
+          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+        run: npm version "${TAG_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Generate build metadata
+        run: npm run generate-build-attestation
+
+      - name: Verify source and build renderer
+        run: |
+          npm run verify:no-private-ai-config
+          npm run verify:branding
+          npm run build
+
+      - name: Build Windows EXE and ZIP
+        run: npx electron-builder --win nsis zip --x64 --publish never
+
+      - name: Verify packaged runtime
+        run: |
+          node scripts/verify-packaged-opencode-binary.cjs --platform win32 --arch x64 --release release
+          node scripts/verify-packaged-opencode-tools.cjs --platform win32 --arch x64 --release release
+
+      - name: Create or update GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --generate-notes
+          fi
+          shopt -s nullglob
+          files=(release/*.exe release/*.zip release/*.blockmap release/latest.yml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No Windows release assets found."
+            exit 1
+          fi
+          gh release upload "$TAG_NAME" "${files[@]}" --clobber

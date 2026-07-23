@@ -1,0 +1,82 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+const TEXT_EXTENSIONS = new Set([
+  '.cjs', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.json', '.md', '.txt', '.yml', '.yaml', '.html', '.css', '.env',
+]);
+const SKIPPED_DIRECTORIES = new Set(['node_modules', 'release', 'vendor', '.git']);
+const SKIPPED_FILE_PATTERNS = [/\.test\.[cm]?[jt]sx?$/i, /\.spec\.[cm]?[jt]sx?$/i];
+const RULES = [
+  {
+    name: 'cc-switch-local-data',
+    pattern: /(?:\.cc-switch|[A-Za-z]:\\Users\\[^\\\r\n]+\\\.cc-switch)/i,
+  },
+  {
+    name: 'local-user-path',
+    pattern: /[A-Za-z]:\\Users\\lenovo(?:\\|\/)/i,
+  },
+  {
+    name: 'literal-api-secret',
+    pattern: /(?:sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|(?:api[_-]?key|apiKey|access[_-]?token|secret)\s*[:=]\s*["'][^"'\r\n]{16,}["'])/i,
+  },
+  {
+    name: 'literal-bearer-token',
+    pattern: /Authorization\s*[:=]\s*["']Bearer\s+[A-Za-z0-9._-]{16,}["']/i,
+  },
+];
+
+function shouldScanFile(filePath) {
+  if (SKIPPED_FILE_PATTERNS.some((pattern) => pattern.test(filePath))) return false;
+  const extension = path.extname(filePath).toLowerCase();
+  return TEXT_EXTENSIONS.has(extension) || path.basename(filePath).startsWith('.env');
+}
+
+function collectFiles(targetPath, output = []) {
+  if (!fs.existsSync(targetPath)) return output;
+  const stat = fs.statSync(targetPath);
+  if (stat.isFile()) {
+    if (shouldScanFile(targetPath)) output.push(targetPath);
+    return output;
+  }
+
+  for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+    if (entry.isDirectory() && SKIPPED_DIRECTORIES.has(entry.name)) continue;
+    collectFiles(path.join(targetPath, entry.name), output);
+  }
+  return output;
+}
+
+function scanFiles(targetPaths) {
+  const findings = [];
+  const files = targetPaths.flatMap((targetPath) => collectFiles(path.resolve(targetPath)));
+  for (const filePath of files) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    const contentWithoutEnvironmentReferences = content.replace(/\{env:[A-Z0-9_]+\}/g, '');
+    const rule = RULES.find((candidate) => candidate.pattern.test(contentWithoutEnvironmentReferences));
+    if (!rule) continue;
+    findings.push({
+      file: filePath,
+      rule: rule.name,
+      preview: '[REDACTED: private AI configuration must not be packaged]',
+    });
+  }
+  return findings;
+}
+
+function main() {
+  const root = path.resolve(__dirname, '..');
+  const targets = ['electron', 'src', 'assets', 'public', 'dist', 'package.json']
+    .map((entry) => path.join(root, entry));
+  const findings = scanFiles(targets);
+  if (findings.length > 0) {
+    console.error('Private AI configuration check failed:');
+    findings.forEach((finding) => console.error(`- ${path.relative(root, finding.file)} (${finding.rule})`));
+    process.exitCode = 1;
+    return;
+  }
+  console.log('Private AI configuration check passed: no bundled keys or CC Switch local data found.');
+}
+
+if (require.main === module) main();
+
+module.exports = { scanFiles };

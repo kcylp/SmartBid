@@ -1,0 +1,149 @@
+{
+  "name": "citichic-bid-client",
+  "version": "1.0.0",
+  "private": true,
+  "description": "中信重工开诚智能投标专用桌面客户端",
+  "author": "kcylp",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n vite,electron -c blue,magenta \"vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on http://127.0.0.1:5173 && cross-env ELECTRON_RENDERER_URL=http://127.0.0.1:5173 electron .\"",
+    "verify:no-private-ai-config": "node scripts/verify-no-private-ai-config.cjs",
+    "prebuild": "npm run verify:no-private-ai-config && npm run verify:branding",
+    "build": "tsc --noEmit && vite build --configLoader runner",
+    "dist": "npm run generate-build-attestation && npm run build && npm run verify:no-private-ai-config && npm run verify:branding && electron-builder",
+    "dist:win": "npm run generate-build-attestation && npm run build && npm run verify:no-private-ai-config && npm run verify:branding && electron-builder --win",
+    "postinstall": "electron-builder install-app-deps",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "generate-build-attestation": "node scripts/generate-build-attestation.cjs",
+    "prepare-opencode-tools": "node scripts/prepare-opencode-tools.cjs",
+    "verify-opencode-tools": "node scripts/verify-opencode-tools.cjs",
+    "smoke:electron-native": "electron scripts/electron-native-smoke.cjs",
+    "start": "electron .",
+    "verify:branding": "node scripts/verify-branding.cjs"
+  },
+  "build": {
+    "appId": "com.citichic.bid.autodept",
+    "productName": "中信重工开诚智能投标专用",
+    "copyright": "Copyright © 2026 kcylp / 中信重工开诚智能装备有限公司 自动化技术部",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "!electron/**/*.test.cjs",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/opencode",
+        "to": "opencode",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vendor/opencode-tools",
+        "to": "opencode-tools",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../NOTICE",
+        "to": "NOTICE"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kcylp",
+        "repo": "CITICHIC-Bid-Client",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "artifactName": "CITICHIC-Bid-${version}-${os}-${arch}.${ext}"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-popover": "^1.1.15",
+    "@radix-ui/react-separator": "^1.1.7",
+    "@radix-ui/react-switch": "^1.2.6",
+    "@radix-ui/react-toast": "^1.2.15",
+    "@radix-ui/react-tooltip": "^1.2.8",
+    "adm-zip": "^0.6.0",
+    "better-sqlite3": "^12.10.0",
+    "cfb": "^1.2.2",
+    "chardet": "^2.1.1",
+    "cheerio": "^1.2.0",
+    "docx": "^9.6.1",
+    "electron-updater": "^6.8.3",
+    "iconv-lite": "^0.7.2",
+    "image-size": "^2.0.2",
+    "mammoth": "^1.12.0",
+    "markdown-it": "^14.3.0",
+    "markdown-it-cjk-friendly": "^2.0.2",
+    "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^11.16.0",
+    "mime-types": "^3.0.2",
+    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^5.7.284",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2",
+    "undici": "^7.28.0",
+    "xlsx": "npm:@e965/xlsx@^0.20.3"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^24.10.0",
+    "@types/plist": "^3.0.5",
+    "@types/react": "^19.1.11",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.0.0",
+    "electron": "^41.10.2",
+    "electron-builder": "^26.8.1",
+    "js-yaml": "^4.3.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.7",
+    "wait-on": "^8.0.4"
+  }
+}

@@ -1,0 +1,2201 @@
+import { useEffect, useState } from 'react';
+import { trackConfigUsage } from '../../../shared/analytics/analytics';
+import { DetailHelpLink, FloatingToolbar, InputWithAction, OfflineLicenseActivationDialog, useToast } from '../../../shared/ui';
+import { showUpdateReadyToast } from '../../../shared/updateToast';
+import type { FloatingToolbarGroup } from '../../../shared/ui';
+import type { AgentModeScenariosConfig, AgentSelfCheckResult, AgentToolCheckResult, AiRequestMode, ClientConfig, ComponentsConfig, ConfiguredTextModelProvider, FileParserProvider, ImageModelConfig, ImageModelProfiles, ImageModelProvider, ImageModelSize, ImageModelStatus, LicenseRuntimeStatus, TextModelConfig, TextModelEndpoint, TextModelProfiles, TextModelProvider, TextModelProtocol, UpdateChannel } from '../../../shared/types';
+import type { SettingsPageState } from '../types';
+import TextModelSwitchPanel from '../components/TextModelSwitchPanel';
+import AboutSettingsSection from '../components/AboutSettingsSection';
+
+type SettingsTab = 'general' | 'text-model' | 'image-model' | 'components' | 'agent' | 'about';
+type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'error' | 'disabled';
+type AgentSelfCheckUiStatus = 'untested' | 'checking' | 'normal' | 'busy' | 'error';
+
+const settingsTabs: Array<{ id: SettingsTab; label: string }> = [
+  { id: 'general', label: '通用' },
+  { id: 'text-model', label: '文本模型' },
+  { id: 'image-model', label: '生图模型' },
+  { id: 'components', label: '组件设置' },
+  { id: 'agent', label: '智能体配置' },
+  { id: 'about', label: '关于' },
+];
+
+const agentSelfCheckStatusMeta: Record<AgentSelfCheckUiStatus, { label: string; description: string }> = {
+  untested: { label: '未检测', description: '点击自检后，会验证 OpenCode 逻辑隔离、Server、AI proxy、已集成命令工具、当前文本模型和智能体输出链路。' },
+  checking: { label: '检测中', description: '正在清理上一轮自检日志，并校验逻辑隔离、工具环境与极简智能体任务。' },
+  normal: { label: '正常', description: 'OpenCode 逻辑隔离、智能体链路和关键集成工具已通过自检。' },
+  busy: { label: '忙碌', description: 'Agent 正在处理其他任务，本次自检已跳过；这不是 OpenCode 故障。' },
+  error: { label: '异常', description: '智能体链路自检失败，请查看下方错误详情。' },
+};
+
+const agentToolCheckStatusMeta: Record<AgentToolCheckResult['status'], { label: string; description: string }> = {
+  success: { label: '可用', description: '命令可以在智能体运行环境中执行。' },
+  warning: { label: '警告', description: '命令可执行，但解析来源或兼容性需要留意。' },
+  error: { label: '失败', description: '命令不可用，可能影响智能体任务。' },
+};
+
+const updateChannelOptions: Array<{ value: UpdateChannel; label: string; description: string }> = [
+  { value: 'github', label: 'GitHub', description: '使用 GitHub Release 检查和下载更新' },
+];
+
+const defaultAgentModeScenarios: AgentModeScenariosConfig = {
+  existing_plan_expansion_original_outline_extraction: true,
+};
+
+function normalizeUpdateChannel(value?: string): UpdateChannel {
+  return 'github';
+}
+
+function normalizeAgentModeScenarios(value?: Partial<AgentModeScenariosConfig>): AgentModeScenariosConfig {
+  return {
+    existing_plan_expansion_original_outline_extraction: value?.existing_plan_expansion_original_outline_extraction === undefined
+      ? defaultAgentModeScenarios.existing_plan_expansion_original_outline_extraction
+      : Boolean(value.existing_plan_expansion_original_outline_extraction),
+  };
+}
+
+function getLicenseSourceLabel(status: LicenseRuntimeStatus | null) {
+  if (!status) return '读取中';
+  return status.sourceTrusted ? '官方发行版' : '不可信的客户端来源';
+}
+
+const textModelProviders: Array<{ value: TextModelProvider; label: string }> = [
+  { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'qwen', label: '通义千问 Qwen' },
+  { value: 'kimi', label: 'Kimi (Moonshot)' },
+  { value: 'minimax', label: 'MiniMax' },
+  { value: 'mimo', label: '小米 MiMo' },
+  { value: 'openai', label: 'OpenAI 官方' },
+  { value: 'anthropic', label: 'Anthropic Claude' },
+  { value: 'zhipu', label: '智谱 GLM' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'siliconflow', label: '硅基流动 SiliconFlow' },
+  { value: 'volcengine', label: '火山方舟 (豆包)' },
+  { value: 'jinlong', label: '兼容中转服务' },
+  { value: 'agnes', label: 'Agnes AI' },
+  { value: 'custom', label: '自定义接入' },
+];
+
+const aiRequestModeOptions: Array<{ value: AiRequestMode; label: string }> = [
+  { value: 'normal', label: '普通请求' },
+  { value: 'stream', label: '流式请求' },
+];
+
+const DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT = 400000;
+const DEFAULT_TEXT_CONCURRENCY_LIMIT = 10;
+
+const textProviderDefaults: Record<ConfiguredTextModelProvider, TextModelConfig> = {
+  deepseek: { api_key: '', base_url: 'https://api.deepseek.com', model_name: 'deepseek-chat', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  qwen: { api_key: '', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model_name: 'qwen-max', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  kimi: { api_key: '', base_url: 'https://api.moonshot.cn/v1', model_name: 'moonshot-v1-128k', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  minimax: { api_key: '', base_url: 'https://api.minimax.chat/v1', model_name: 'MiniMax-Text-01', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  mimo: { api_key: '', base_url: 'https://api.mimo.xiaomi.com/v1', model_name: 'MiMo-7B-RL', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  openai: { api_key: '', base_url: 'https://api.openai.com/v1', model_name: 'gpt-4o', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  anthropic: { api_key: '', base_url: 'https://api.anthropic.com/v1', model_name: 'claude-sonnet-4-20250514', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  zhipu: { api_key: '', base_url: 'https://open.bigmodel.cn/api/paas/v4', model_name: 'glm-4-plus', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  openrouter: { api_key: '', base_url: 'https://openrouter.ai/api/v1', model_name: 'anthropic/claude-sonnet-4', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  siliconflow: { api_key: '', base_url: 'https://api.siliconflow.cn/v1', model_name: 'deepseek-ai/DeepSeek-V3', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  jinlong: { api_key: '', base_url: 'https://api.example.com/v1', model_name: 'gpt-4o', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  volcengine: { api_key: '', base_url: 'https://ark.cn-beijing.volces.com/api/v3', model_name: '', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  longcat: { api_key: '', base_url: 'https://api.longcat.chat/openai/v1', model_name: '', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  agnes: { api_key: '', base_url: 'https://apihub.agnes-ai.com/v1', model_name: '', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+  custom: { api_key: '', base_url: '', model_name: '', context_length_limit: DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT, concurrency_limit: DEFAULT_TEXT_CONCURRENCY_LIMIT, request_mode: 'stream' },
+};
+
+const textProviderApiKeyUrls: Partial<Record<ConfiguredTextModelProvider, string>> = {
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  qwen: 'https://bailian.console.aliyun.com/?apiKey=1',
+  kimi: 'https://platform.moonshot.cn/console/api-keys',
+  minimax: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
+  mimo: 'https://admin.mimo.xiaomi.com/',
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  zhipu: 'https://open.bigmodel.cn/usercenter/apikeys',
+  openrouter: 'https://openrouter.ai/keys',
+  siliconflow: 'https://cloud.siliconflow.cn/account/ak',
+  jinlong: 'https://s.markup.com.cn/jl',
+  volcengine: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+  agnes: 'https://platform.agnes-ai.com/settings/apiKeys',
+};
+
+function createDefaultTextModelProfiles(): TextModelProfiles {
+  return textModelProviders.reduce((profiles, provider) => ({
+    ...profiles,
+    [provider.value]: { ...textProviderDefaults[provider.value] },
+  }), {} as TextModelProfiles);
+}
+
+function normalizeAiRequestMode(value?: AiRequestMode): AiRequestMode {
+  return value === 'normal' ? 'normal' : 'stream';
+}
+
+function normalizeTextContextLengthLimit(value?: number | string): number {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT;
+}
+
+function normalizeTextConcurrencyLimit(value?: number | string): number {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : DEFAULT_TEXT_CONCURRENCY_LIMIT;
+}
+
+function parseTextContextLengthInput(value: string): number | '' {
+  if (value === '') return '';
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(1, Math.floor(number)) : '';
+}
+
+function parseTextConcurrencyLimitInput(value: string): number | '' {
+  if (value === '') return '';
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(1, Math.round(number)) : '';
+}
+
+function normalizeTextModelProfile(provider: ConfiguredTextModelProvider, profile?: Partial<TextModelConfig>): TextModelConfig {
+  const defaults = textProviderDefaults[provider];
+  const baseUrl = profile?.base_url ?? defaults.base_url;
+  return {
+    api_key: profile?.api_key ?? defaults.api_key,
+    base_url: baseUrl,
+    model_name: profile?.model_name ?? defaults.model_name,
+    context_length_limit: normalizeTextContextLengthLimit(profile?.context_length_limit ?? defaults.context_length_limit),
+    concurrency_limit: normalizeTextConcurrencyLimit(profile?.concurrency_limit ?? defaults.concurrency_limit),
+    request_mode: normalizeAiRequestMode(profile?.request_mode ?? defaults.request_mode),
+  };
+}
+
+function normalizeTextModelProfiles(
+  profiles?: Partial<Record<ConfiguredTextModelProvider, TextModelConfig>>,
+  activeProvider?: ConfiguredTextModelProvider,
+): TextModelProfiles {
+  const nextProfiles = textModelProviders.reduce((normalizedProfiles, provider) => ({
+    ...normalizedProfiles,
+    [provider.value]: normalizeTextModelProfile(provider.value, profiles?.[provider.value]),
+  }), {} as TextModelProfiles);
+
+  if (activeProvider === 'longcat' || profiles?.longcat) {
+    nextProfiles.longcat = normalizeTextModelProfile('longcat', profiles?.longcat);
+  }
+
+  return nextProfiles;
+}
+
+function textProfileFromState(textModel: SettingsPageState['textModel']): TextModelConfig {
+  return {
+    api_key: textModel.api_key,
+    base_url: textModel.base_url,
+    model_name: textModel.model_name,
+    context_length_limit: normalizeTextContextLengthLimit(textModel.context_length_limit),
+    concurrency_limit: normalizeTextConcurrencyLimit(textModel.concurrency_limit),
+    request_mode: textModel.request_mode,
+  };
+}
+
+const imageProviders: Array<{ value: ImageModelProvider; label: string }> = [
+  { value: 'jinlong', label: '兼容中转服务' },
+  { value: 'volcengine', label: '火山方舟' },
+  { value: 'google-ai-studio', label: 'Google AI Studio' },
+  { value: 'agnes', label: 'Agnes AI' },
+  { value: 'custom', label: '自定义 OpenAI-like' },
+];
+
+const DEFAULT_IMAGE_CONCURRENCY_LIMIT = 2;
+
+const openAICompatibleImageSizeOptions: Array<{ value: ImageModelSize; label: string }> = [
+  { value: 'auto', label: '自动' },
+  { value: '1024x1024', label: '1024×1024（1K 方图）' },
+  { value: '1536x1024', label: '1536×1024（1K 横图）' },
+  { value: '1024x1536', label: '1024×1536（1K 竖图）' },
+  { value: '2048x2048', label: '2048×2048（2K 方图）' },
+  { value: '2048x1152', label: '2048×1152（2K 横图）' },
+  { value: '3840x2160', label: '3840×2160（4K 横图）' },
+  { value: '2160x3840', label: '2160×3840（4K 竖图）' },
+];
+
+const googleImageSizeOptions: Array<{ value: ImageModelSize; label: string }> = [
+  { value: '512', label: '512' },
+  { value: '1K', label: '1K' },
+  { value: '2K', label: '2K' },
+  { value: '4K', label: '4K' },
+];
+
+function getImageSizeOptions(provider: ImageModelProvider) {
+  return provider === 'google-ai-studio' ? googleImageSizeOptions : openAICompatibleImageSizeOptions;
+}
+
+function normalizeImageSize(provider: ImageModelProvider, value?: string): ImageModelSize {
+  const options = getImageSizeOptions(provider);
+  const candidate = String(value || '').trim() as ImageModelSize;
+  return options.some((option) => option.value === candidate)
+    ? candidate
+    : provider === 'google-ai-studio' ? '1K' : '1024x1024';
+}
+
+const imageProviderDefaults: ImageModelProfiles = {
+  jinlong: {
+    provider: 'jinlong',
+    base_url: 'https://api.example.com/v1',
+    api_key: '',
+    model_name: 'gpt-image-1',
+    image_size: '1024x1024',
+    request_mode: 'normal',
+    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  },
+  volcengine: {
+    provider: 'volcengine',
+    base_url: 'https://ark.cn-beijing.volces.com/api/v3',
+    api_key: '',
+    model_name: '',
+    image_size: '1024x1024',
+    request_mode: 'stream',
+    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  },
+  'google-ai-studio': {
+    provider: 'google-ai-studio',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta',
+    api_key: '',
+    model_name: 'gemini-3.1-flash-image-preview',
+    image_size: '1K',
+    request_mode: 'stream',
+    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  },
+  agnes: {
+    provider: 'agnes',
+    base_url: 'https://apihub.agnes-ai.com/v1',
+    api_key: '',
+    model_name: '',
+    image_size: '1024x1024',
+    request_mode: 'stream',
+    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  },
+  custom: {
+    provider: 'custom',
+    base_url: '',
+    api_key: '',
+    model_name: '',
+    image_size: '1024x1024',
+    request_mode: 'stream',
+    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  },
+};
+
+const imageProviderApiKeyUrls: Record<ImageModelProvider, string> = {
+  jinlong: 'https://s.markup.com.cn/jl',
+  volcengine: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+  'google-ai-studio': 'https://aistudio.google.com/api-keys',
+  agnes: 'https://platform.agnes-ai.com/settings/apiKeys',
+  custom: '',
+};
+
+const imageProviderLabels: Record<ImageModelProvider, string> = {
+  jinlong: '兼容中转服务',
+  volcengine: '火山方舟',
+  'google-ai-studio': 'Google AI Studio',
+  agnes: 'Agnes AI',
+  custom: '自定义生图服务',
+};
+
+function getImageBaseUrlDescription(provider: ImageModelProvider) {
+  if (provider === 'jinlong') return '兼容中转服务 OpenAI 兼容接口地址';
+  if (provider === 'volcengine') return '火山方舟 OpenAI 兼容接口地址';
+  if (provider === 'agnes') return 'Agnes AI OpenAI 兼容接口地址';
+  if (provider === 'custom') return '填写兼容 OpenAI /images/generations 的接口地址';
+  return 'Google Gemini API REST 地址';
+}
+
+function getImageApiKeyDescription(provider: ImageModelProvider) {
+  if (provider === 'jinlong') return '用于调用兼容中转服务图片生成 API';
+  if (provider === 'volcengine') return '用于调用火山方舟图片生成 API';
+  if (provider === 'agnes') return '用于调用 Agnes AI 图片生成 API';
+  if (provider === 'custom') return '用于调用自定义 OpenAI-like 生图接口';
+  return '用于调用 Google AI Studio Gemini API';
+}
+
+function getImageModelDescription(provider: ImageModelProvider) {
+  if (provider === 'jinlong') return '填写兼容中转服务已开通的生图模型名称';
+  if (provider === 'volcengine') return '填写火山方舟控制台中已开通的模型或推理接入点 ID';
+  if (provider === 'agnes') return '填写 Agnes AI 已开通的生图模型名称';
+  if (provider === 'custom') return '填写自定义接口支持的生图模型名称';
+  return '选择或填写支持图片生成的 Gemini 模型';
+}
+
+function getImageModelPlaceholder(provider: ImageModelProvider) {
+  if (provider === 'jinlong') return '请输入已开通的生图模型名称';
+  if (provider === 'volcengine') return '请输入已开通的模型或推理接入点 ID';
+  if (provider === 'agnes') return '请输入 Agnes AI 生图模型名称';
+  if (provider === 'custom') return '请输入 OpenAI-like 生图模型名称';
+  return 'gemini-3.1-flash-image-preview';
+}
+
+function createDefaultImageModelProfiles(): ImageModelProfiles {
+  return imageProviders.reduce((profiles, provider) => ({
+    ...profiles,
+    [provider.value]: { ...imageProviderDefaults[provider.value] },
+  }), {} as ImageModelProfiles);
+}
+
+function normalizeImageModelProfile(provider: ImageModelProvider, profile?: Partial<ImageModelConfig>): ImageModelConfig {
+  const defaults = imageProviderDefaults[provider];
+  const useProviderDefaultImageModel = provider === 'jinlong' && !String(profile?.model_name ?? '').trim();
+  return {
+    provider,
+    base_url: provider === 'custom' ? profile?.base_url ?? defaults.base_url : defaults.base_url,
+    api_key: profile?.api_key ?? defaults.api_key,
+    model_name: useProviderDefaultImageModel ? defaults.model_name : profile?.model_name ?? defaults.model_name,
+    image_size: normalizeImageSize(provider, useProviderDefaultImageModel ? defaults.image_size : profile?.image_size ?? defaults.image_size),
+    request_mode: normalizeAiRequestMode(useProviderDefaultImageModel ? defaults.request_mode : profile?.request_mode ?? defaults.request_mode),
+    concurrency_limit: normalizeImageConcurrencyLimit(profile?.concurrency_limit ?? defaults.concurrency_limit),
+    status: useProviderDefaultImageModel ? defaults.status : profile?.status ?? defaults.status,
+    tested_at: useProviderDefaultImageModel ? defaults.tested_at : profile?.tested_at ?? defaults.tested_at,
+    last_error: useProviderDefaultImageModel ? defaults.last_error : profile?.last_error ?? defaults.last_error,
+  };
+}
+
+function normalizeImageConcurrencyLimit(value?: number | string): number {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : DEFAULT_IMAGE_CONCURRENCY_LIMIT;
+}
+
+function parseImageConcurrencyLimitInput(value: string): number | '' {
+  if (value === '') return '';
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(1, Math.round(number)) : '';
+}
+
+const DEFAULT_COMPONENT_CONCURRENCY_LIMIT = 5;
+const MIN_COMPONENT_CONCURRENCY_LIMIT = 1;
+const MAX_COMPONENT_CONCURRENCY_LIMIT = 20;
+
+// 归一化组件转换并发量。
+function normalizeComponentConcurrencyLimit(value?: number | string): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_COMPONENT_CONCURRENCY_LIMIT;
+  return Math.min(MAX_COMPONENT_CONCURRENCY_LIMIT, Math.max(MIN_COMPONENT_CONCURRENCY_LIMIT, Math.round(number)));
+}
+
+// 解析组件并发输入。
+function parseComponentConcurrencyLimitInput(value: string): number | '' {
+  if (value === '') return '';
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '';
+  return Math.min(MAX_COMPONENT_CONCURRENCY_LIMIT, Math.max(MIN_COMPONENT_CONCURRENCY_LIMIT, Math.round(number)));
+}
+
+// 归一化组件设置状态。
+function normalizeComponentsState(components?: Partial<ComponentsConfig>): SettingsPageState['components'] {
+  return {
+    file_parser: {
+      provider: components?.file_parser?.provider || 'local',
+      mineru_token: components?.file_parser?.mineru_token || '',
+    },
+    mermaid_concurrency_limit: normalizeComponentConcurrencyLimit(components?.mermaid_concurrency_limit),
+    html_concurrency_limit: normalizeComponentConcurrencyLimit(components?.html_concurrency_limit),
+  };
+}
+
+// 从设置状态生成可保存的组件配置。
+function componentsFromState(components: SettingsPageState['components']): ComponentsConfig {
+  return {
+    file_parser: {
+      provider: components.file_parser.provider,
+      mineru_token: components.file_parser.mineru_token || '',
+    },
+    mermaid_concurrency_limit: normalizeComponentConcurrencyLimit(components.mermaid_concurrency_limit),
+    html_concurrency_limit: normalizeComponentConcurrencyLimit(components.html_concurrency_limit),
+  };
+}
+
+function normalizeImageModelProfiles(profiles?: Partial<ImageModelProfiles>): ImageModelProfiles {
+  return imageProviders.reduce((nextProfiles, provider) => ({
+    ...nextProfiles,
+    [provider.value]: normalizeImageModelProfile(provider.value, profiles?.[provider.value]),
+  }), {} as ImageModelProfiles);
+}
+
+function imageProfileFromState(imageModel: SettingsPageState['imageModel']): ImageModelConfig {
+  return {
+    provider: imageModel.provider,
+    base_url: imageModel.provider === 'custom' ? imageModel.base_url || '' : imageProviderDefaults[imageModel.provider].base_url,
+    api_key: imageModel.api_key,
+    model_name: imageModel.model_name,
+    image_size: normalizeImageSize(imageModel.provider, imageModel.image_size),
+    request_mode: imageModel.request_mode,
+    concurrency_limit: normalizeImageConcurrencyLimit(imageModel.concurrency_limit),
+    status: imageModel.status || 'untested',
+    tested_at: imageModel.tested_at || '',
+    last_error: imageModel.last_error || '',
+  };
+}
+
+const imageStatusMeta: Record<ImageModelStatus, { label: string; description: string }> = {
+  untested: {
+    label: '未测试',
+    description: '请点击测试确认当前生图模型可用，正文生成时只有可用状态才会自动配图。',
+  },
+  available: {
+    label: '可用',
+    description: '当前生图模型已通过测试，正文生成时会按内容需要自动配图。',
+  },
+  unavailable: {
+    label: '不可用',
+    description: '当前生图模型测试失败，正文生成会跳过配图。',
+  },
+};
+
+function resetImageModelStatus(imageModel: SettingsPageState['imageModel']): SettingsPageState['imageModel'] {
+  return {
+    ...imageModel,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+  };
+}
+
+function formatImageTestTime(value?: string) {
+  if (!value) {
+    return '';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toLocaleString('zh-CN', { hour12: false });
+}
+
+const fileParserProviders: Array<{ value: FileParserProvider; label: string }> = [
+  { value: 'local', label: '本地解析' },
+  { value: 'mineru-accurate-api', label: 'MinerU-精准解析 API' },
+  { value: 'mineru-agent-api', label: 'MinerU-Agent 轻量解析 API' },
+];
+
+const parserOptions = [
+  {
+    title: '本地解析',
+    badge: '推荐默认',
+    tone: 'primary',
+    summary: '覆盖大多数 Word、Excel 和带文字层 PDF，速度快、无调用限制。',
+    items: [
+      ['Token', '无需'],
+      ['解析速度', '快'],
+      ['支持格式', 'pdf、docx、doc、wps、md、xls、xlsx'],
+      ['大小/页数', '无限制'],
+      ['解析质量', '高'],
+      ['扫描件', '不支持'],
+    ],
+  },
+  {
+    title: 'MinerU 精准解析 API',
+    badge: '扫描件兜底',
+    tone: 'accent',
+    summary: '解析质量高，适合本地解析失败或扫描件质量要求高的文档。',
+    items: [
+      ['Token', '需要'],
+      ['解析速度', '慢'],
+      ['支持格式', 'pdf、doc、docx、ppt、pptx、图片、html；xls/xlsx 自动本地解析'],
+      ['大小/页数', '≤ 200MB / ≤ 200 页'],
+      ['解析质量', '高'],
+      ['扫描件', '支持'],
+    ],
+  },
+  {
+    title: 'MinerU-Agent 轻量解析 API',
+    badge: '轻量备用',
+    tone: 'muted',
+    summary: '无需 Token 但存在 IP 限频，适合轻量文档的备用解析。',
+    items: [
+      ['Token', '无需（IP 限频）'],
+      ['解析速度', '中等'],
+      ['支持格式', 'pdf、doc、docx、ppt、pptx、图片；xls/xlsx 自动本地解析'],
+      ['大小/页数', '≤ 10MB / ≤ 20 页'],
+      ['解析质量', '中'],
+      ['扫描件', '质量差'],
+    ],
+  },
+];
+
+function createInitialTextModelEndpoint(): TextModelEndpoint {
+  const profile = textProviderDefaults.jinlong;
+  return {
+    id: 'default-text-endpoint',
+    name: '默认配置',
+    provider: 'jinlong',
+    protocol: 'openai-chat',
+    base_url: profile.base_url,
+    api_key: '',
+    enabled: true,
+    models: profile.model_name ? [{ id: profile.model_name, name: profile.model_name, enabled: true }] : [],
+    active_model_id: profile.model_name,
+    context_length_limit: profile.context_length_limit,
+    concurrency_limit: profile.concurrency_limit,
+    request_mode: profile.request_mode,
+  };
+}
+
+function endpointToTextModel(endpoint: TextModelEndpoint): SettingsPageState['textModel'] {
+  const activeModel = endpoint.models.find((model) => model.id === endpoint.active_model_id && model.enabled)
+    || endpoint.models.find((model) => model.enabled)
+    || endpoint.models[0];
+  return {
+    provider: endpoint.provider,
+    api_key: endpoint.api_key,
+    base_url: endpoint.base_url,
+    model_name: activeModel?.id || '',
+    context_length_limit: activeModel?.context_length_limit || endpoint.context_length_limit,
+    concurrency_limit: endpoint.concurrency_limit,
+    request_mode: endpoint.request_mode,
+  };
+}
+const initialState: SettingsPageState = {
+  textModel: {
+    provider: 'jinlong',
+    ...textProviderDefaults.jinlong,
+  },
+  textModelProfiles: createDefaultTextModelProfiles(),
+  textModelEndpoints: [createInitialTextModelEndpoint()],
+  activeTextModelEndpointId: 'default-text-endpoint',
+  imageModel: {
+    ...imageProviderDefaults.jinlong,
+  },
+  imageModelProfiles: createDefaultImageModelProfiles(),
+  components: {
+    file_parser: {
+      provider: 'local',
+      mineru_token: '',
+    },
+    mermaid_concurrency_limit: DEFAULT_COMPONENT_CONCURRENCY_LIMIT,
+    html_concurrency_limit: DEFAULT_COMPONENT_CONCURRENCY_LIMIT,
+  },
+  agentModeScenarios: { ...defaultAgentModeScenarios },
+  general: {
+    developer_mode: false,
+    developer_token_stats_auto_open: false,
+    update_channel: 'github',
+    gpu_hardware_acceleration_enabled: true,
+    gpu_hardware_acceleration_configured: true,
+  },
+};
+
+interface SettingsPageProps {
+  onDeveloperModeChange?: (developerMode: boolean) => void;
+}
+
+function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
+  const [state, setState] = useState<SettingsPageState>(initialState);
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [savedConfig, setSavedConfig] = useState<ClientConfig | null>(null);
+  const [textModels, setTextModels] = useState<string[]>([]);
+  const [imageModels, setImageModels] = useState<string[]>([]);
+  const [loadingModels, setLoadingModels] = useState<'text' | 'image' | null>(null);
+  const [testingTextModel, setTestingTextModel] = useState(false);
+  const [testingImageModel, setTestingImageModel] = useState(false);
+  const [imageTestPreview, setImageTestPreview] = useState<{ src: string; title: string } | null>(null);
+  const [appVersion, setAppVersion] = useState('');
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
+  const [updatePercent, setUpdatePercent] = useState(0);
+  const [updateVersion, setUpdateVersion] = useState('');
+  const [updateError, setUpdateError] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState<LicenseRuntimeStatus | null>(null);
+  const [offlineLicenseDialogOpen, setOfflineLicenseDialogOpen] = useState(false);
+  const [agentSelfCheckStatus, setAgentSelfCheckStatus] = useState<AgentSelfCheckUiStatus>('untested');
+  const [agentSelfCheckResult, setAgentSelfCheckResult] = useState<AgentSelfCheckResult | null>(null);
+  const [exportingAgentSelfCheckReport, setExportingAgentSelfCheckReport] = useState(false);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    void loadTextConfig();
+    void window.citichic?.getVersion().then(setAppVersion);
+    void window.citichic?.license?.getStatus().then(setLicenseStatus).catch(() => setLicenseStatus(null));
+
+    const unsubs: Array<() => void> = [];
+    unsubs.push(
+      window.citichic?.onUpdateProgress(({ percent }) => {
+        setUpdateStatus('downloading');
+        setUpdatePercent(Math.round(percent));
+      }) ?? (() => {})
+    );
+    unsubs.push(
+      window.citichic?.onUpdateDownloaded(({ version }) => {
+        if (version) {
+          setUpdateVersion(version);
+        }
+        setUpdateStatus('downloaded');
+      }) ?? (() => {})
+    );
+    unsubs.push(
+      window.citichic?.onUpdateError(({ message }) => {
+        setUpdateStatus('error');
+        setUpdateError(message);
+      }) ?? (() => {})
+    );
+
+    return () => { unsubs.forEach((unsub) => unsub()); };
+  }, []);
+
+  const loadTextConfig = async () => {
+    try {
+      const config = await window.citichic?.config.load();
+      if (!config) {
+        return;
+      }
+
+      const textModelProfiles = normalizeTextModelProfiles(config.text_model_profiles, config.text_model_provider);
+      const fallbackEndpoint: TextModelEndpoint = {
+        id: 'migrated-text-endpoint',
+        name: '已迁移配置',
+        provider: config.text_model_provider,
+        protocol: config.text_model_protocol || (config.text_model_provider === 'anthropic' ? 'anthropic-messages' : 'openai-chat'),
+        base_url: config.base_url,
+        api_key: config.api_key,
+        enabled: true,
+        models: config.model_name ? [{ id: config.model_name, name: config.model_name, enabled: true }] : [],
+        active_model_id: config.model_name,
+        context_length_limit: config.context_length_limit,
+        concurrency_limit: config.concurrency_limit,
+        request_mode: config.request_mode,
+      };
+      const textModelEndpoints = config.text_model_endpoints?.length ? config.text_model_endpoints : [fallbackEndpoint];
+      const activeTextModelEndpointId = textModelEndpoints.some((endpoint) => endpoint.id === config.active_text_model_endpoint_id)
+        ? config.active_text_model_endpoint_id
+        : textModelEndpoints[0].id;
+      const activeTextEndpoint = textModelEndpoints.find((endpoint) => endpoint.id === activeTextModelEndpointId) || textModelEndpoints[0];
+      const activeTextProfile = endpointToTextModel(activeTextEndpoint);
+      const imageModelProfiles = normalizeImageModelProfiles(config.image_model_profiles);
+      const activeImageProfile = normalizeImageModelProfile(config.image_model.provider, config.image_model);
+      imageModelProfiles[activeImageProfile.provider] = activeImageProfile;
+
+      setState((prev) => ({
+        ...prev,
+        textModel: activeTextProfile,
+        textModelProfiles,
+        textModelEndpoints,
+        activeTextModelEndpointId,
+        imageModel: activeImageProfile,
+        imageModelProfiles,
+        components: normalizeComponentsState(config.components),
+        agentModeScenarios: normalizeAgentModeScenarios(config.agent_mode_scenarios),
+        general: {
+          developer_mode: Boolean(config.developer_mode),
+          developer_token_stats_auto_open: Boolean(config.developer_token_stats_auto_open),
+          update_channel: normalizeUpdateChannel(config.update_channel),
+          gpu_hardware_acceleration_enabled: Boolean(config.gpu_hardware_acceleration_enabled),
+          gpu_hardware_acceleration_configured: Boolean(config.gpu_hardware_acceleration_configured),
+        },
+      }));
+      setSavedConfig(config);
+      onDeveloperModeChange?.(Boolean(config.developer_mode));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : '加载客户端配置失败';
+      showToast(errorMessage, 'error');
+    }
+  };
+
+  const getCurrentTextModelProfiles = (): TextModelProfiles => ({
+    ...state.textModelProfiles,
+    [state.textModel.provider]: textProfileFromState(state.textModel),
+  });
+
+  const getCurrentImageModelProfiles = (): ImageModelProfiles => ({
+    ...state.imageModelProfiles,
+    [state.imageModel.provider]: imageProfileFromState(state.imageModel),
+  });
+
+  const createClientConfig = (textOverrides?: { endpoints?: TextModelEndpoint[]; activeEndpointId?: string }): ClientConfig => {
+    const textModelEndpoints = textOverrides?.endpoints || state.textModelEndpoints;
+    const activeTextModelEndpointId = textOverrides?.activeEndpointId || state.activeTextModelEndpointId;
+    const activeEndpoint = textModelEndpoints.find((endpoint) => endpoint.id === activeTextModelEndpointId)
+      || textModelEndpoints.find((endpoint) => endpoint.enabled)
+      || textModelEndpoints[0]
+      || createInitialTextModelEndpoint();
+    const activeModel = activeEndpoint.models.find((model) => model.id === activeEndpoint.active_model_id && model.enabled)
+      || activeEndpoint.models.find((model) => model.enabled)
+      || activeEndpoint.models[0];
+    const activeTextProfile: TextModelConfig = {
+      api_key: activeEndpoint.api_key,
+      base_url: activeEndpoint.base_url,
+      model_name: activeModel?.id || '',
+      context_length_limit: activeModel?.context_length_limit || activeEndpoint.context_length_limit,
+      concurrency_limit: activeEndpoint.concurrency_limit,
+      request_mode: activeEndpoint.request_mode,
+    };
+    const textModelProfiles = {
+      ...getCurrentTextModelProfiles(),
+      [activeEndpoint.provider]: activeTextProfile,
+    };
+    const imageModelProfiles = getCurrentImageModelProfiles();
+    const activeImageProfile = imageModelProfiles[state.imageModel.provider];
+
+    return {
+      text_model_provider: activeEndpoint.provider,
+      text_model_protocol: activeEndpoint.protocol,
+      text_model_endpoints: textModelEndpoints,
+      active_text_model_endpoint_id: activeEndpoint.id,
+      text_model_profiles: textModelProfiles,
+      api_key: activeTextProfile.api_key,
+      base_url: activeTextProfile.base_url,
+      model_name: activeTextProfile.model_name,
+      context_length_limit: activeTextProfile.context_length_limit,
+      concurrency_limit: activeTextProfile.concurrency_limit,
+      request_mode: activeTextProfile.request_mode,
+      image_model: activeImageProfile,
+      image_model_profiles: imageModelProfiles,
+      components: componentsFromState(state.components),
+      agent_mode_scenarios: state.agentModeScenarios,
+      update_channel: state.general.update_channel,
+      gpu_hardware_acceleration_enabled: state.general.gpu_hardware_acceleration_enabled,
+      gpu_hardware_acceleration_configured: state.general.gpu_hardware_acceleration_configured,
+      developer_mode: state.general.developer_mode,
+      developer_token_stats_auto_open: state.general.developer_token_stats_auto_open,
+    };
+  };
+
+  const checkForUpdates = async () => {
+    if (updateStatus === 'checking' || updateStatus === 'downloading') {
+      return;
+    }
+
+    try {
+      setUpdateStatus('checking');
+      setUpdatePercent(0);
+      setUpdateError('');
+      const result = await window.citichic?.checkUpdate();
+      if (!result?.enabled) {
+        setUpdateStatus('disabled');
+        showToast('开发调试模式不执行自动更新', 'info');
+        return;
+      }
+      if (result.failed) {
+        const message = result.message || '检查更新失败';
+        setUpdateStatus('error');
+        setUpdateError(message);
+        showToast(message, 'error');
+        return;
+      }
+      if (!result.updateAvailable) {
+        setUpdateStatus('idle');
+        showToast('已是最新版本', 'success');
+        return;
+      }
+
+      const version = result.version || updateVersion;
+      setUpdateVersion(version);
+      if (result.downloaded) {
+        setUpdateStatus('downloaded');
+        showUpdateReadyToast(showToast, version);
+        return;
+      }
+
+      setUpdateStatus('idle');
+      showToast('发现新版本，但更新包尚未下载完成，请稍后重试', 'info');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '检查更新失败';
+      setUpdateStatus('error');
+      setUpdateError(message);
+      showToast(message, 'error');
+    }
+  };
+
+  const installDownloadedUpdate = async () => {
+    try {
+      const result = await window.citichic?.quitAndInstall();
+      if (result && !result.success) {
+        showToast(result.message || '安装更新失败', 'error');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '安装更新失败';
+      showToast(message, 'error');
+    }
+  };
+
+  const updateImageModelConfig = (partial: Partial<Omit<SettingsPageState['imageModel'], 'provider'>>, options: { clearModels?: boolean } = {}) => {
+    if (options.clearModels) {
+      setImageModels([]);
+    }
+
+    setState((prev) => ({
+      ...prev,
+      ...(() => {
+        const imageModel = resetImageModelStatus({ ...prev.imageModel, ...partial });
+        return {
+          imageModel,
+          imageModelProfiles: {
+            ...prev.imageModelProfiles,
+            [prev.imageModel.provider]: imageProfileFromState(imageModel),
+          },
+        };
+      })(),
+    }));
+  };
+
+  const updateImageModelProvider = (provider: ImageModelProvider) => {
+    setImageModels([]);
+    setImageTestPreview(null);
+    setState((prev) => ({
+      ...prev,
+      imageModelProfiles: {
+        ...prev.imageModelProfiles,
+        [prev.imageModel.provider]: imageProfileFromState(prev.imageModel),
+      },
+      imageModel: normalizeImageModelProfile(provider, prev.imageModelProfiles[provider]),
+    }));
+  };
+
+  const saveClientConfig = async (config: ClientConfig) => {
+    try {
+      const result = await window.citichic?.config.save(config);
+      showToast(result?.success ? '配置已保存' : result?.message || '配置保存失败', result?.success ? 'success' : 'error');
+      if (result?.success) {
+        setSavedConfig(config);
+        onDeveloperModeChange?.(Boolean(config.developer_mode));
+        trackConfigUsage({}, config);
+      }
+      return Boolean(result?.success);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : '配置保存失败';
+      showToast(errorMessage, 'error');
+      return false;
+    }
+  };
+
+
+
+  const handleTextEndpointChange = (endpoints: TextModelEndpoint[]) => {
+    setState((prev) => {
+      const nextEndpoints = endpoints.length ? endpoints : [createInitialTextModelEndpoint()];
+      const activeEndpointId = nextEndpoints.some((endpoint) => endpoint.id === prev.activeTextModelEndpointId)
+        ? prev.activeTextModelEndpointId
+        : (nextEndpoints.find((endpoint) => endpoint.enabled) || nextEndpoints[0]).id;
+      const activeEndpoint = nextEndpoints.find((endpoint) => endpoint.id === activeEndpointId) || nextEndpoints[0];
+      const textModel = endpointToTextModel(activeEndpoint);
+      return {
+        ...prev,
+        textModelEndpoints: nextEndpoints,
+        activeTextModelEndpointId: activeEndpointId,
+        textModel,
+        textModelProfiles: {
+          ...prev.textModelProfiles,
+          [activeEndpoint.provider]: textProfileFromState(textModel),
+        },
+      };
+    });
+  };
+
+  const activateTextEndpoint = async (endpointId: string) => {
+    const endpoint = state.textModelEndpoints.find((item) => item.id === endpointId);
+    if (!endpoint) return;
+    if (!endpoint.enabled) {
+      showToast('请先启用该配置档', 'info');
+      return;
+    }
+    const activeModel = endpoint.models.find((model) => model.id === endpoint.active_model_id && model.enabled)
+      || endpoint.models.find((model) => model.enabled);
+    if (!endpoint.base_url.trim() || !endpoint.api_key.trim() || !activeModel?.id.trim()) {
+      showToast('请先完整填写 Base URL、API Key，并选择一个已启用模型', 'info');
+      return;
+    }
+
+    const config = createClientConfig({ activeEndpointId: endpointId });
+    const saved = await saveClientConfig(config);
+    if (!saved) return;
+
+    const textModel = endpointToTextModel(endpoint);
+    setState((prev) => ({
+      ...prev,
+      activeTextModelEndpointId: endpointId,
+      textModel,
+      textModelProfiles: {
+        ...prev.textModelProfiles,
+        [endpoint.provider]: textProfileFromState(textModel),
+      },
+    }));
+    showToast(`已切换到“${endpoint.name}”`, 'success');
+  };
+
+  const saveTextConfig = async () => {
+    await saveClientConfig(createClientConfig());
+  };
+  const updateDeveloperMode = (developerMode: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      general: { ...prev.general, developer_mode: developerMode },
+    }));
+    onDeveloperModeChange?.(developerMode);
+  };
+
+  const updateDeveloperTokenStatsAutoOpen = (autoOpen: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      general: { ...prev.general, developer_token_stats_auto_open: autoOpen },
+    }));
+  };
+
+  const updateUpdateChannel = (updateChannel: UpdateChannel) => {
+    setState((prev) => ({
+      ...prev,
+      general: { ...prev.general, update_channel: updateChannel },
+    }));
+  };
+
+  const updateGpuHardwareAcceleration = (enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      general: {
+        ...prev.general,
+        gpu_hardware_acceleration_enabled: enabled,
+        gpu_hardware_acceleration_configured: true,
+      },
+    }));
+  };
+
+  const updateAgentModeScenario = (key: keyof AgentModeScenariosConfig, enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      agentModeScenarios: {
+        ...prev.agentModeScenarios,
+        [key]: enabled,
+      },
+    }));
+  };
+
+  const updateTextModelProvider = (provider: TextModelProvider) => {
+    setTextModels([]);
+    setState((prev) => ({
+      ...prev,
+      textModelProfiles: {
+        ...prev.textModelProfiles,
+        [prev.textModel.provider]: textProfileFromState(prev.textModel),
+      },
+      textModel: {
+        provider,
+        ...normalizeTextModelProfile(provider, prev.textModelProfiles[provider]),
+      },
+    }));
+  };
+
+  const updateTextModelConfig = (partial: Partial<Omit<SettingsPageState['textModel'], 'provider'>>, options: { clearModels?: boolean } = {}) => {
+    if (options.clearModels) {
+      setTextModels([]);
+    }
+
+    setState((prev) => ({
+      ...prev,
+      ...(() => {
+        const textModel = { ...prev.textModel, ...partial };
+        return {
+          textModel,
+          textModelProfiles: {
+            ...prev.textModelProfiles,
+            [prev.textModel.provider]: textProfileFromState(textModel),
+          },
+        };
+      })(),
+    }));
+  };
+
+  const openTextProviderApiKeyPage = async () => {
+    const url = textProviderApiKeyUrls[state.textModel.provider];
+    if (!url) {
+      showToast('自定义服务商没有预置 API Key 获取页面', 'info');
+      return;
+    }
+
+    try {
+      const result = await window.citichic?.openExternal(url);
+      if (result && !result.success) {
+        showToast(result.message || '打开 API Key 获取页面失败', 'error');
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '打开 API Key 获取页面失败', 'error');
+    }
+  };
+
+  const openImageProviderApiKeyPage = async () => {
+    const url = imageProviderApiKeyUrls[state.imageModel.provider];
+    if (!url) {
+      showToast('自定义生图服务没有预置 API Key 获取页面', 'info');
+      return;
+    }
+
+    try {
+      const result = await window.citichic?.openExternal(url);
+      if (result && !result.success) {
+        showToast(result.message || '打开生图服务 API Key 获取页面失败', 'error');
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '打开生图服务 API Key 获取页面失败', 'error');
+    }
+  };
+
+  const testTextConfig = async (endpointId = state.activeTextModelEndpointId) => {
+    let restoreConfig: ClientConfig | null = null;
+    try {
+      setTestingTextModel(true);
+      const currentConfig = createClientConfig();
+      const config = createClientConfig({ activeEndpointId: endpointId });
+      const result = await window.citichic?.config.save(config);
+      if (!result?.success) {
+        throw new Error(result?.message || '测试配置保存失败');
+      }
+      if (endpointId === state.activeTextModelEndpointId) {
+        setSavedConfig(config);
+      } else {
+        restoreConfig = currentConfig;
+      }
+      const content = await window.citichic?.ai.chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        temperature: 0,
+        timeout_ms: 30000,
+        timeout_message: '文本模型测试超时，请检查 Base URL、API Key 或模型名称',
+        logTitle: '文本模型测试',
+      });
+      const reply = (content || '').trim();
+      showToast(reply ? `测试成功：${reply.slice(0, 160)}` : '测试成功', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '测试失败', 'error');
+    } finally {
+      if (restoreConfig) {
+        const restored = await window.citichic?.config.save(restoreConfig).catch(() => null);
+        if (restored?.success) setSavedConfig(restoreConfig);
+      }
+      setTestingTextModel(false);
+    }
+  };
+
+  const runAgentSelfCheck = async () => {
+    if (agentSelfCheckStatus === 'checking') return;
+
+    try {
+      setAgentSelfCheckStatus('checking');
+      setAgentSelfCheckResult(null);
+
+      const config = createClientConfig();
+      const saveResult = await window.citichic?.config.save(config);
+      if (!saveResult?.success) {
+        throw new Error(saveResult?.message || '保存当前文本模型配置失败，无法执行智能体自检');
+      }
+      setSavedConfig(config);
+      onDeveloperModeChange?.(Boolean(config.developer_mode));
+
+      const result = await window.citichic?.agent.selfCheck();
+      if (!result) {
+        throw new Error('智能体自检未返回结果');
+      }
+
+      setAgentSelfCheckResult(result);
+      const nextStatus = result.success ? 'normal' : result.status === 'busy' ? 'busy' : 'error';
+      setAgentSelfCheckStatus(nextStatus);
+      showToast(
+        result.success ? '智能体自检正常' : result.message || '智能体自检失败',
+        result.success ? 'success' : result.status === 'busy' ? 'info' : 'error'
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '智能体自检失败';
+      const failedResult: AgentSelfCheckResult = {
+        success: false,
+        status: 'error',
+        message,
+        checked_at: new Date().toISOString(),
+        duration_ms: 0,
+        log_dir: '',
+        log_file: '',
+        runtime_root: '',
+        workspace_dir: '',
+        output_file: '',
+        output_path: '',
+        opencode_binary_path: '',
+        isolation_check: null,
+        steps: [],
+        error: { message },
+        diagnostics: { message },
+        detail_text: message,
+      };
+      setAgentSelfCheckResult(failedResult);
+      setAgentSelfCheckStatus('error');
+      showToast(message, 'error');
+    }
+  };
+
+  const exportAgentSelfCheckReport = async () => {
+    if (!agentSelfCheckResult || exportingAgentSelfCheckReport) return;
+
+    try {
+      setExportingAgentSelfCheckReport(true);
+      const result = await window.citichic?.agent.exportSelfCheckReport(agentSelfCheckResult);
+      if (!result) {
+        throw new Error('导出智能体自检报告失败');
+      }
+      if (result.canceled) {
+        showToast(result.message || '已取消导出', 'info');
+        return;
+      }
+      if (!result.success) {
+        throw new Error(result.message || '导出智能体自检报告失败');
+      }
+      showToast(result.message || '智能体自检报告已导出', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '导出智能体自检报告失败', 'error');
+    } finally {
+      setExportingAgentSelfCheckReport(false);
+    }
+  };
+
+  const saveImageConfig = async () => {
+    await saveClientConfig(createClientConfig());
+  };
+
+  const testImageConfig = async () => {
+    try {
+      setTestingImageModel(true);
+      const config = createClientConfig();
+      const result = await window.citichic?.ai.testImageModel(config);
+      if (!result?.success) {
+        throw new Error(result?.message || '生图模型测试失败');
+      }
+      const testedImageModel: ImageModelConfig = {
+        ...config.image_model,
+        status: 'available',
+        tested_at: new Date().toISOString(),
+        last_error: '',
+      };
+      const testedConfig: ClientConfig = {
+        ...config,
+        image_model: testedImageModel,
+        image_model_profiles: {
+          ...config.image_model_profiles,
+          [testedImageModel.provider]: testedImageModel,
+        },
+      };
+      await window.citichic?.config.save(testedConfig);
+      setState((prev) => ({
+        ...prev,
+        imageModel: testedConfig.image_model,
+        imageModelProfiles: {
+          ...prev.imageModelProfiles,
+          [testedConfig.image_model.provider]: imageProfileFromState(testedConfig.image_model),
+        },
+      }));
+      setSavedConfig(testedConfig);
+      trackConfigUsage({}, testedConfig);
+      const previewSrc = result?.image_url || (result?.image_data ? `data:${result.mime_type || 'image/png'};base64,${result.image_data}` : '');
+
+      if (previewSrc) {
+        setImageTestPreview({ src: previewSrc, title: `${imageProviderLabels[state.imageModel.provider]} 测试图片` });
+      }
+
+      showToast(result?.message || '生图模型测试成功', result?.success ? 'success' : 'error');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '生图模型测试失败';
+      const config = createClientConfig();
+      const failedImageModel: ImageModelConfig = {
+        ...config.image_model,
+        status: 'unavailable',
+        tested_at: new Date().toISOString(),
+        last_error: message,
+      };
+      const failedConfig: ClientConfig = {
+        ...config,
+        image_model: failedImageModel,
+        image_model_profiles: {
+          ...config.image_model_profiles,
+          [failedImageModel.provider]: failedImageModel,
+        },
+      };
+      await window.citichic?.config.save(failedConfig).catch(() => undefined);
+      setState((prev) => ({
+        ...prev,
+        imageModel: failedConfig.image_model,
+        imageModelProfiles: {
+          ...prev.imageModelProfiles,
+          [failedConfig.image_model.provider]: imageProfileFromState(failedConfig.image_model),
+        },
+      }));
+      setSavedConfig(failedConfig);
+      trackConfigUsage({}, failedConfig);
+      showToast(message, 'error');
+    } finally {
+      setTestingImageModel(false);
+    }
+  };
+
+  const saveComponentsConfig = async () => {
+    await saveClientConfig(createClientConfig());
+  };
+
+  const openConfigFolder = async () => {
+    try {
+      await window.citichic?.config.openConfigFolder();
+      showToast('已打开配置文件夹', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '打开配置文件夹失败', 'error');
+    }
+  };
+
+  const fetchTextModels = async (endpointId: string) => {
+    const endpoint = state.textModelEndpoints.find((item) => item.id === endpointId);
+    if (!endpoint) return;
+
+    try {
+      setLoadingModels('text');
+      const result = await window.citichic?.config.listModels(createClientConfig({ activeEndpointId: endpointId }));
+      const fetchedIds = result?.models || [];
+      if (result?.success && fetchedIds.length > 0) {
+        setState((prev) => {
+          const target = prev.textModelEndpoints.find((item) => item.id === endpointId);
+          if (!target) return prev;
+          const existingIds = new Set(target.models.map((model) => model.id));
+          const models = [
+            ...target.models,
+            ...fetchedIds
+              .filter((modelId) => !existingIds.has(modelId))
+              .map((modelId) => ({ id: modelId, name: modelId, enabled: true })),
+          ];
+          const activeModel = models.find((model) => model.id === target.active_model_id && model.enabled)
+            || models.find((model) => model.enabled)
+            || models[0];
+          const updatedEndpoint = { ...target, models, active_model_id: activeModel?.id || '' };
+          const textModelEndpoints = prev.textModelEndpoints.map((item) => item.id === endpointId ? updatedEndpoint : item);
+          if (endpointId !== prev.activeTextModelEndpointId) {
+            return { ...prev, textModelEndpoints };
+          }
+          const textModel = endpointToTextModel(updatedEndpoint);
+          return {
+            ...prev,
+            textModelEndpoints,
+            textModel,
+            textModelProfiles: {
+              ...prev.textModelProfiles,
+              [updatedEndpoint.provider]: textProfileFromState(textModel),
+            },
+          };
+        });
+      }
+      if (result?.success) {
+        showToast(result?.message || `获取到 ${fetchedIds.length} 个文本模型`, 'success');
+      } else {
+        showToast(result?.message || '获取模型列表失败', 'error');
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '获取文本模型失败', 'error');
+    } finally {
+      setLoadingModels(null);
+    }
+  };
+
+  const fetchImageModels = async () => {
+    try {
+      setLoadingModels('image');
+      if (state.imageModel.provider === 'jinlong' || state.imageModel.provider === 'volcengine' || state.imageModel.provider === 'agnes' || state.imageModel.provider === 'custom') {
+        const providerLabel = imageProviderLabels[state.imageModel.provider];
+        const baseUrl = state.imageModel.provider === 'custom'
+          ? state.imageModel.base_url || ''
+          : state.imageModel.base_url || imageProviderDefaults[state.imageModel.provider].base_url || '';
+
+        if (!state.imageModel.api_key.trim()) {
+          setImageModels([]);
+          showToast(`请先填写${providerLabel} API Key`, 'info');
+          return;
+        }
+
+        if (!baseUrl.trim()) {
+          setImageModels([]);
+          showToast(`请先填写${providerLabel} Base URL`, 'info');
+          return;
+        }
+
+        const config = createClientConfig();
+        const result = await window.citichic?.config.listModels({
+          ...config,
+          api_key: state.imageModel.api_key,
+          base_url: baseUrl,
+          model_name: state.imageModel.model_name,
+        });
+        const models = result?.models || [];
+        setImageModels(models);
+        if (result?.success && models.length > 0) {
+          setState((prev) => ({
+            ...prev,
+            ...(() => {
+              const imageModel = models.includes(prev.imageModel.model_name)
+                ? prev.imageModel
+                : resetImageModelStatus({ ...prev.imageModel, model_name: models[0] });
+              return {
+                imageModel,
+                imageModelProfiles: {
+                  ...prev.imageModelProfiles,
+                  [prev.imageModel.provider]: imageProfileFromState(imageModel),
+                },
+              };
+            })(),
+          }));
+        }
+        if (result?.success) {
+          showToast(result?.message || `获取到 ${models.length} 个${providerLabel}模型`, 'success');
+        } else {
+          showToast(result?.message || `获取${providerLabel}模型失败`, 'error');
+        }
+        return;
+      }
+
+      if (state.imageModel.provider === 'google-ai-studio') {
+        const models = [
+          'gemini-3.1-flash-image-preview',
+          'gemini-3-pro-image-preview',
+          'gemini-2.5-flash-image',
+        ];
+        setImageModels(models);
+        setState((prev) => ({
+          ...prev,
+          ...(() => {
+            const imageModel = models.includes(prev.imageModel.model_name)
+              ? prev.imageModel
+              : resetImageModelStatus({ ...prev.imageModel, model_name: models[0] });
+            return {
+              imageModel,
+              imageModelProfiles: {
+                ...prev.imageModelProfiles,
+                [prev.imageModel.provider]: imageProfileFromState(imageModel),
+              },
+            };
+          })(),
+        }));
+        showToast('已载入 Google AI Studio 生图模型', 'success');
+        return;
+      }
+
+      setImageModels([]);
+      showToast('该服务商模型列表接口暂未接入。');
+    } finally {
+      setLoadingModels(null);
+    }
+  };
+
+  const isActiveTabDirty = () => {
+    if (!savedConfig) {
+      return false;
+    }
+
+    if (activeTab === 'text-model') {
+      return JSON.stringify({
+        activeEndpointId: state.activeTextModelEndpointId,
+        endpoints: state.textModelEndpoints,
+      }) !== JSON.stringify({
+        activeEndpointId: savedConfig.active_text_model_endpoint_id,
+        endpoints: savedConfig.text_model_endpoints,
+      });
+    }
+
+    if (activeTab === 'general') {
+      return JSON.stringify({
+        developer_mode: Boolean(state.general.developer_mode),
+        developer_token_stats_auto_open: Boolean(state.general.developer_token_stats_auto_open),
+        update_channel: state.general.update_channel,
+        gpu_hardware_acceleration_enabled: Boolean(state.general.gpu_hardware_acceleration_enabled),
+        gpu_hardware_acceleration_configured: Boolean(state.general.gpu_hardware_acceleration_configured),
+      }) !== JSON.stringify({
+        developer_mode: Boolean(savedConfig.developer_mode),
+        developer_token_stats_auto_open: Boolean(savedConfig.developer_token_stats_auto_open),
+        update_channel: normalizeUpdateChannel(savedConfig.update_channel),
+        gpu_hardware_acceleration_enabled: Boolean(savedConfig.gpu_hardware_acceleration_enabled),
+        gpu_hardware_acceleration_configured: Boolean(savedConfig.gpu_hardware_acceleration_configured),
+      });
+    }
+
+    if (activeTab === 'image-model') {
+      return JSON.stringify({
+        provider: state.imageModel.provider,
+        profiles: getCurrentImageModelProfiles(),
+      }) !== JSON.stringify({
+        provider: savedConfig.image_model.provider,
+        profiles: normalizeImageModelProfiles(savedConfig.image_model_profiles),
+      });
+    }
+
+    if (activeTab === 'components') {
+      return JSON.stringify(componentsFromState(state.components)) !== JSON.stringify(normalizeComponentsState(savedConfig.components));
+    }
+
+    if (activeTab === 'agent') {
+      return JSON.stringify(state.agentModeScenarios) !== JSON.stringify(normalizeAgentModeScenarios(savedConfig.agent_mode_scenarios));
+    }
+
+    return false;
+  };
+
+  const openDeveloperTokenStatsWindow = async () => {
+    const nextConfig = createClientConfig();
+    if (!nextConfig.developer_mode) {
+      showToast('请先开启开发者模式', 'info');
+      return;
+    }
+
+    if (!savedConfig?.developer_mode || isActiveTabDirty()) {
+      const saved = await saveClientConfig(nextConfig);
+      if (!saved) {
+        return;
+      }
+    }
+
+    try {
+      const result = await window.citichic?.developerTokenStats.openWindow();
+      showToast(result?.success ? '已打开 Token 统计小窗' : '打开 Token 统计小窗失败', result?.success ? 'success' : 'error');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '打开 Token 统计小窗失败', 'error');
+    }
+  };
+
+  const saveActiveTabConfig = async () => {
+    if (activeTab === 'general') {
+      const nextConfig = createClientConfig();
+      const previousGpuEnabled = Boolean(savedConfig?.gpu_hardware_acceleration_enabled);
+      const nextGpuEnabled = Boolean(state.general.gpu_hardware_acceleration_enabled);
+
+      if (!previousGpuEnabled && nextGpuEnabled) {
+        const saved = await saveClientConfig({
+          ...nextConfig,
+          gpu_hardware_acceleration_enabled: false,
+          gpu_hardware_acceleration_configured: true,
+        });
+        if (saved) {
+          try {
+            const result = await window.citichic?.startGpuHardwareAccelerationTrial();
+            if (!result?.success) {
+              throw new Error('GPU 硬件加速试启用失败');
+            }
+            showToast('即将重启试用 GPU 硬件加速', 'info');
+          } catch (error) {
+            setState((prev) => ({
+              ...prev,
+              general: {
+                ...prev.general,
+                gpu_hardware_acceleration_enabled: false,
+                gpu_hardware_acceleration_configured: true,
+              },
+            }));
+            const message = error instanceof Error ? error.message : 'GPU 硬件加速试启用失败';
+            showToast(`${message}，已保持关闭，请稍后重试。`, 'error');
+          }
+        }
+        return;
+      }
+
+      const saved = await saveClientConfig(nextConfig);
+      if (saved && previousGpuEnabled !== nextGpuEnabled) {
+        showToast(nextGpuEnabled ? 'GPU 硬件加速将在重启后启用' : 'GPU 硬件加速将在重启后关闭', 'info');
+      }
+      return;
+    }
+    if (activeTab === 'text-model') {
+      await saveTextConfig();
+      return;
+    }
+    if (activeTab === 'image-model') {
+      await saveImageConfig();
+      return;
+    }
+    if (activeTab === 'components') {
+      await saveComponentsConfig();
+      return;
+    }
+    if (activeTab === 'agent') {
+      await saveClientConfig(createClientConfig());
+    }
+  };
+
+  const canSaveActiveTab = activeTab === 'general' || activeTab === 'text-model' || activeTab === 'image-model' || activeTab === 'components' || activeTab === 'agent';
+  const activeTabDirty = isActiveTabDirty();
+  const currentTextProviderDefault = textProviderDefaults[state.textModel.provider];
+  const imageModelStatus: ImageModelStatus = state.imageModel.status || 'untested';
+  const currentImageStatus = imageStatusMeta[imageModelStatus];
+  const currentAgentSelfCheckStatus = agentSelfCheckStatusMeta[agentSelfCheckStatus];
+  const imageTestTime = formatImageTestTime(state.imageModel.tested_at);
+  const settingsToolbarGroups: FloatingToolbarGroup[] = canSaveActiveTab
+    ? [
+        {
+          id: 'settings-save-state',
+          actions: [
+            {
+              id: 'save-state',
+              label: activeTabDirty ? '未保存' : '已保存',
+              variant: 'ghost',
+              disabled: true,
+              onClick: () => undefined,
+            },
+          ],
+        },
+        {
+          id: 'settings-save-action',
+          actions: [
+            {
+              id: 'save',
+              label: '保存',
+              variant: 'primary',
+              disabled: !activeTabDirty,
+              tooltip: activeTabDirty ? '保存当前设置' : '当前设置已保存',
+              onClick: saveActiveTabConfig,
+            },
+          ],
+        },
+      ]
+    : [];
+
+  const updateBusy = updateStatus === 'checking' || updateStatus === 'downloading';
+  const updateStatusText = (() => {
+    if (updateStatus === 'checking') return '正在检查更新...';
+    if (updateStatus === 'downloading') return `正在下载 ${updatePercent}%`;
+    if (updateStatus === 'downloaded') return updateVersion ? `新版本 ${updateVersion} 已准备好` : '更新已准备好';
+    if (updateStatus === 'error') return `更新失败：${updateError || '未知错误'}`;
+    if (updateStatus === 'disabled') return '开发调试模式不执行自动更新';
+    return '启动后自动检查，每 30 分钟轮询';
+  })();
+  const licenseSourceLabel = getLicenseSourceLabel(licenseStatus);
+
+  return (
+    <div className="settings-page">
+      <div className="settings-page-scroll">
+        <div className="settings-tab-shell" role="tablist" aria-label="设置分类">
+          {settingsTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`settings-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+              role="tab"
+              aria-selected={activeTab === tab.id}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+      {activeTab === 'general' && (
+        <section className="settings-page-section">
+          <div className="settings-section-title">
+            <span />
+            <strong>通用</strong>
+          </div>
+          <div className="settings-list">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <strong>显示语言</strong>
+                <span>简体中文（当前版本暂不支持多语言切换）</span>
+              </div>
+              <span className="yb-badge">即将推出</span>
+            </div>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <strong>应用主题</strong>
+                <span>跟随系统（深色/浅色主题切换即将推出）</span>
+              </div>
+              <span className="yb-badge">即将推出</span>
+            </div>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <strong>侧边栏布局</strong>
+                <span>经典布局（紧凑布局即将推出）</span>
+              </div>
+              <span className="yb-badge">即将推出</span>
+            </div>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>自动更新渠道</strong>
+                <span>{updateChannelOptions.find((option) => option.value === state.general.update_channel)?.description || '选择自动检查更新和下载客户端安装包的来源'}</span>
+              </div>
+              <select
+                value={state.general.update_channel}
+                onChange={(event) => updateUpdateChannel(event.target.value as UpdateChannel)}
+              >
+                {updateChannelOptions.map((option) => (
+                  <option value={option.value} key={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>GPU 硬件加速</strong>
+                <span>启用后界面可能更流畅；极少数电脑启用后会闪退，关闭后兼容性更好。修改后需重启生效。</span>
+              </div>
+              <span className="yb-switch-control">
+                <input
+                  type="checkbox"
+                  checked={state.general.gpu_hardware_acceleration_enabled}
+                  onChange={(event) => updateGpuHardwareAcceleration(event.target.checked)}
+                />
+                <span className="yb-switch-track" aria-hidden="true">
+                  <span className="yb-switch-thumb" />
+                </span>
+              </span>
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>开发者模式</strong>
+                <span>会打乱既有工作流，生成大量日志占用磁盘空间，<strong>非专业人士请勿开启</strong></span>
+              </div>
+              <span className="yb-switch-control">
+                <input
+                  type="checkbox"
+                  checked={state.general.developer_mode}
+                  onChange={(event) => updateDeveloperMode(event.target.checked)}
+                />
+                <span className="yb-switch-track" aria-hidden="true">
+                  <span className="yb-switch-thumb" />
+                </span>
+              </span>
+            </label>
+            {state.general.developer_mode && (
+              <>
+                <label className="settings-row">
+                  <div className="settings-row-copy">
+                    <strong>默认打开 Token 统计小窗</strong>
+                    <span>开启后，应用下次启动时自动打开开发者 Token 统计悬浮窗</span>
+                  </div>
+                  <span className="yb-switch-control">
+                    <input
+                      type="checkbox"
+                      checked={state.general.developer_token_stats_auto_open}
+                      onChange={(event) => updateDeveloperTokenStatsAutoOpen(event.target.checked)}
+                    />
+                    <span className="yb-switch-track" aria-hidden="true">
+                      <span className="yb-switch-thumb" />
+                    </span>
+                  </span>
+                </label>
+                <div className="settings-row">
+                  <div className="settings-row-copy">
+                    <strong>Token 统计小窗</strong>
+                    <span>半透明悬浮展示文本模型输入、输出、总量、缓存命中和请求次数</span>
+                  </div>
+                  <div className="settings-action-cell">
+                    <button type="button" className="inline-action" onClick={openDeveloperTokenStatsWindow}>
+                      打开 Token 统计小窗
+                    </button>
+                  </div>
+                </div>
+                <div className="settings-row">
+                  <div className="settings-row-copy">
+                    <strong>配置文件夹</strong>
+                    <span>打开本机配置、工作区缓存和开发者日志所在目录</span>
+                  </div>
+                  <div className="settings-action-cell">
+                    <button type="button" className="inline-action" onClick={openConfigFolder}>
+                      打开配置文件夹
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'text-model' && (
+        <TextModelSwitchPanel
+          endpoints={state.textModelEndpoints}
+          activeEndpointId={state.activeTextModelEndpointId}
+          loadingModels={loadingModels === 'text'}
+          testing={testingTextModel}
+          onChange={handleTextEndpointChange}
+          onActivate={activateTextEndpoint}
+          onFetchModels={fetchTextModels}
+          onTest={testTextConfig}
+          onSave={saveTextConfig}
+        />
+      )}
+
+      {activeTab === 'image-model' && (
+        <section className="settings-page-section">
+          <div className="settings-section-title">
+            <span />
+            <strong>生图模型配置</strong>
+          </div>
+          <div className={`image-model-status is-${imageModelStatus}`}>
+            <div>
+              <strong>接口状态：{currentImageStatus.label}</strong>
+              <span>{currentImageStatus.description}</span>
+              {imageTestTime && <small>最近测试：{imageTestTime}</small>}
+              {imageModelStatus === 'unavailable' && state.imageModel.last_error && <small>失败原因：{state.imageModel.last_error}</small>}
+            </div>
+            <em>{currentImageStatus.label}</em>
+          </div>
+          <div className="settings-list">
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>服务提供商</strong>
+                <span>各家生图接口不统一，先选择服务商再配置模型</span>
+              </div>
+              <select
+                value={state.imageModel.provider}
+                onChange={(event) => {
+                  const provider = event.target.value as ImageModelProvider;
+                  updateImageModelProvider(provider);
+                }}
+              >
+                {imageProviders.map((provider) => (
+                  <option value={provider.value} key={provider.value}>{provider.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>Base URL</strong>
+                <span>{getImageBaseUrlDescription(state.imageModel.provider)}</span>
+              </div>
+              <input
+                type="text"
+                value={state.imageModel.base_url || ''}
+                placeholder={state.imageModel.provider === 'custom' ? 'https://api.example.com/v1' : imageProviderDefaults[state.imageModel.provider].base_url}
+                onChange={(event) => updateImageModelConfig({ base_url: event.target.value }, { clearModels: true })}
+                disabled={state.imageModel.provider !== 'custom'}
+              />
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>API Key</strong>
+                <span>{getImageApiKeyDescription(state.imageModel.provider)}</span>
+              </div>
+              <InputWithAction
+                type="password"
+                value={state.imageModel.api_key}
+                placeholder="请输入生图服务 API Key"
+                onChange={(event) => updateImageModelConfig({ api_key: event.target.value }, { clearModels: true })}
+                actionLabel="获取"
+                actionTitle="打开当前生图服务商的 API Key 获取页面"
+                onAction={() => { void openImageProviderApiKeyPage(); }}
+              />
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>模型名称</strong>
+                <span>{getImageModelDescription(state.imageModel.provider)}</span>
+              </div>
+              <div className="settings-control-with-action">
+                {imageModels.length > 0 ? (
+                  <select
+                    value={state.imageModel.model_name}
+                    onChange={(event) => updateImageModelConfig({ model_name: event.target.value })}
+                  >
+                    {imageModels.map((model) => <option value={model} key={model}>{model}</option>)}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={state.imageModel.model_name}
+                    placeholder={getImageModelPlaceholder(state.imageModel.provider)}
+                    onChange={(event) => updateImageModelConfig({ model_name: event.target.value })}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="inline-action"
+                  onClick={fetchImageModels}
+                  disabled={loadingModels === 'image'}
+                >
+                  {loadingModels === 'image' && <span className="inline-spinner" aria-hidden="true" />}
+                  {loadingModels === 'image' ? '获取中' : '获取'}
+                </button>
+                <button type="button" className="inline-action" onClick={testImageConfig} disabled={testingImageModel}>
+                  {testingImageModel && <span className="inline-spinner" aria-hidden="true" />}
+                  {testingImageModel ? '测试中' : '测试'}
+                </button>
+              </div>
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>图片尺寸</strong>
+                <span>{state.imageModel.provider === 'google-ai-studio' ? '使用 Google AI Studio 官方 imageSize 枚举' : '使用 OpenAI Image API 官方常用尺寸枚举'}</span>
+              </div>
+              <select
+                value={normalizeImageSize(state.imageModel.provider, state.imageModel.image_size)}
+                onChange={(event) => updateImageModelConfig({ image_size: event.target.value as ImageModelSize })}
+              >
+                {getImageSizeOptions(state.imageModel.provider).map((option) => (
+                  <option value={option.value} key={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>并发上限</strong>
+                <span>全局生图 AI 请求同时执行的最大数量，超出后自动排队</span>
+              </div>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={state.imageModel.concurrency_limit}
+                placeholder="2"
+                onChange={(event) => updateImageModelConfig({ concurrency_limit: parseImageConcurrencyLimitInput(event.target.value) })}
+              />
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>请求方式</strong>
+                <span>流式请求只影响后端调用方式，应用仍等待完整图片生成后继续流程</span>
+              </div>
+              <select
+                value={state.imageModel.request_mode}
+                onChange={(event) => updateImageModelConfig({ request_mode: event.target.value as AiRequestMode })}
+              >
+                {aiRequestModeOptions.map((option) => (
+                  <option value={option.value} key={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {imageTestPreview && (
+            <div className="image-test-preview">
+              <div>
+                <strong>{imageTestPreview.title}</strong>
+                <span>用于确认当前生图配置可用</span>
+              </div>
+              <img src={imageTestPreview.src} alt="生图模型测试结果" />
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'components' && (
+        <section className="settings-page-section">
+          <div className="settings-section-title">
+            <span />
+            <strong>组件设置</strong>
+          </div>
+
+          <div className="settings-section-title">
+            <span />
+            <strong>文件解析</strong>
+          </div>
+          <div className="settings-list">
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>文件解析方式</strong>
+                <span>
+                  优先使用本地解析，复杂扫描件可尝试 MinerU 精准解析 API
+                  <DetailHelpLink title="文件解析方式说明" label="查看介绍">
+                    <div className="parser-help-dialog">
+                      <p className="parser-help-note">
+                        招标文件大多数是 Word 或 Word 导出的带文字层 PDF，本地解析可以适应 95% 以上的情况；如果解析失败，再尝试 MinerU 精准解析 API。
+                      </p>
+                      <div className="parser-help-table-wrap">
+                        <table className="parser-help-table">
+                          <thead>
+                            <tr>
+                              <th scope="col">对比项</th>
+                              {parserOptions.map((option) => (
+                                <th scope="col" className={`parser-help-col-${option.tone}`} key={option.title}>
+                                  <strong>{option.title}</strong>
+                                  <span>{option.badge}</span>
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <th scope="row">说明</th>
+                              {parserOptions.map((option) => (
+                                <td key={`${option.title}-summary`}>{option.summary}</td>
+                              ))}
+                            </tr>
+                            {parserOptions[0].items.map(([label], rowIndex) => (
+                              <tr key={label}>
+                                <th scope="row">{label}</th>
+                                {parserOptions.map((option) => (
+                                  <td key={`${option.title}-${label}`}>{option.items[rowIndex][1]}</td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </DetailHelpLink>
+                </span>
+              </div>
+              <select
+                value={state.components.file_parser.provider}
+                onChange={(event) => setState((prev) => ({
+                  ...prev,
+                  components: {
+                    ...prev.components,
+                    file_parser: {
+                      ...prev.components.file_parser,
+                      provider: event.target.value as FileParserProvider,
+                    },
+                  },
+                }))}
+              >
+                {fileParserProviders.map((provider) => (
+                  <option value={provider.value} key={provider.value}>{provider.label}</option>
+                ))}
+              </select>
+            </label>
+            {state.components.file_parser.provider === 'mineru-accurate-api' && (
+              <label className="settings-row">
+                <div className="settings-row-copy">
+                  <strong>MinerU Token</strong>
+                  <span>仅精准解析 API 需要 Token；轻量解析和本地解析无需填写</span>
+                </div>
+                <input
+                  type="password"
+                  value={state.components.file_parser.mineru_token || ''}
+                  placeholder="请输入 MinerU Token"
+                  onChange={(event) => setState((prev) => ({
+                    ...prev,
+                    components: {
+                      ...prev.components,
+                      file_parser: {
+                        ...prev.components.file_parser,
+                        mineru_token: event.target.value,
+                      },
+                    },
+                  }))}
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="settings-section-title" style={{ marginTop: 28 }}>
+            <span />
+            <strong>本地转图组件</strong>
+          </div>
+          <div className="settings-list">
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>Mermaid 转换并发量</strong>
+                <span>同时本地渲染 Mermaid 图的最大任务数，默认 5</span>
+              </div>
+              <input
+                type="number"
+                min={MIN_COMPONENT_CONCURRENCY_LIMIT}
+                max={MAX_COMPONENT_CONCURRENCY_LIMIT}
+                value={state.components.mermaid_concurrency_limit}
+                onChange={(event) => setState((prev) => ({
+                  ...prev,
+                  components: {
+                    ...prev.components,
+                    mermaid_concurrency_limit: parseComponentConcurrencyLimitInput(event.target.value),
+                  },
+                }))}
+              />
+            </label>
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>HTML 转换并发量</strong>
+                <span>同时本地截取 HTML 配图的最大任务数，默认 5</span>
+              </div>
+              <input
+                type="number"
+                min={MIN_COMPONENT_CONCURRENCY_LIMIT}
+                max={MAX_COMPONENT_CONCURRENCY_LIMIT}
+                value={state.components.html_concurrency_limit}
+                onChange={(event) => setState((prev) => ({
+                  ...prev,
+                  components: {
+                    ...prev.components,
+                    html_concurrency_limit: parseComponentConcurrencyLimitInput(event.target.value),
+                  },
+                }))}
+              />
+            </label>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'agent' && (
+        <section className="settings-page-section">
+          <div className="settings-section-title">
+            <span />
+            <strong>智能体配置</strong>
+          </div>
+          <div className={`agent-self-check-status is-${agentSelfCheckStatus}`}>
+            <div>
+              <strong>智能体自检</strong>
+              <span>{currentAgentSelfCheckStatus.description}</span>
+            </div>
+            <em>{currentAgentSelfCheckStatus.label}</em>
+          </div>
+          <div className="settings-list">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <strong>自检</strong>
+                <span>先检查 OpenCode 逻辑隔离，再执行极简智能体任务，检测 Server、AI proxy、已集成命令工具、当前文本模型和输出文件校验链路。每次自检前会清空上一轮自检日志。</span>
+              </div>
+              <div className="settings-action-cell">
+                <button type="button" className="inline-action" onClick={runAgentSelfCheck} disabled={agentSelfCheckStatus === 'checking'}>
+                  {agentSelfCheckStatus === 'checking' && <span className="inline-spinner" aria-hidden="true" />}
+                  {agentSelfCheckStatus === 'checking' ? '自检中' : '自检'}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="settings-section-title">
+            <span />
+            <strong>在以下场景启用智能体模式</strong>
+          </div>
+          <div className="settings-list">
+            <label className="settings-row">
+              <div className="settings-row-copy">
+                <strong>已有方案扩写-旧目录提取</strong>
+                <span>开启后，已有方案扩写会把原方案交给智能体完成旧目录提取和补漏；关闭后使用原有分段提取流程。</span>
+              </div>
+              <span className="yb-switch-control">
+                <input
+                  type="checkbox"
+                  checked={state.agentModeScenarios.existing_plan_expansion_original_outline_extraction}
+                  onChange={(event) => updateAgentModeScenario('existing_plan_expansion_original_outline_extraction', event.target.checked)}
+                />
+                <span className="yb-switch-track" aria-hidden="true">
+                  <span className="yb-switch-thumb" />
+                </span>
+              </span>
+            </label>
+          </div>
+          {agentSelfCheckResult && (
+            <div className={`agent-self-check-result is-${agentSelfCheckResult.success ? 'normal' : agentSelfCheckResult.status === 'busy' ? 'busy' : 'error'}`}>
+              <div className="agent-self-check-result-head">
+                <div>
+                  <strong>{agentSelfCheckResult.success ? '自检通过' : agentSelfCheckResult.status === 'busy' ? '自检跳过' : '自检失败'}</strong>
+                  <span>{agentSelfCheckResult.message}</span>
+                </div>
+                <div className="agent-self-check-result-actions">
+                  <small>{agentSelfCheckResult.duration_ms ? `${Math.round(agentSelfCheckResult.duration_ms / 1000)} 秒` : agentSelfCheckResult.checked_at}</small>
+                  <button type="button" className="inline-action" onClick={exportAgentSelfCheckReport} disabled={exportingAgentSelfCheckReport}>
+                    {exportingAgentSelfCheckReport && <span className="inline-spinner" aria-hidden="true" />}
+                    {exportingAgentSelfCheckReport ? '导出中' : '导出报告'}
+                  </button>
+                </div>
+              </div>
+              {agentSelfCheckResult.steps.length > 0 && (
+                <div className="agent-self-check-steps">
+                  {agentSelfCheckResult.steps.map((step) => (
+                    <div className={`agent-self-check-step is-${step.status}`} key={step.id}>
+                      <strong>{step.label}</strong>
+                      <span>{step.message || step.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {agentSelfCheckResult.isolation_check && (
+                <div className={`agent-isolation-check is-${agentSelfCheckResult.isolation_check.success ? 'success' : 'error'}`}>
+                  <div className="agent-isolation-check-head">
+                    <div>
+                      <strong>OpenCode 逻辑隔离</strong>
+                      <span>{agentSelfCheckResult.isolation_check.success ? '运行路径、权限和 Skill 来源均符合预期' : '发现隔离配置或路径越界'}</span>
+                    </div>
+                    <em>{agentSelfCheckResult.isolation_check.success ? '通过' : '异常'}</em>
+                  </div>
+                  <div className="agent-isolation-check-grid">
+                    <div>
+                      <span>Agent 工作区</span>
+                      <strong title={agentSelfCheckResult.isolation_check.workspace_dir}>{agentSelfCheckResult.isolation_check.workspace_dir || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>隔离 HOME</span>
+                      <strong title={agentSelfCheckResult.isolation_check.home_dir}>{agentSelfCheckResult.isolation_check.home_dir || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>外部目录规则</span>
+                      <strong>{agentSelfCheckResult.isolation_check.external_read_denied && agentSelfCheckResult.isolation_check.effective_permission === 'deny' ? '已拒绝' : '未通过'}</strong>
+                    </div>
+                    <div>
+                      <span>已加载 Skill</span>
+                      <strong>{agentSelfCheckResult.isolation_check.loaded_skills.length} 个</strong>
+                    </div>
+                  </div>
+                  <div className="agent-isolation-skill-sources">
+                    <span>Skill 来源</span>
+                    {agentSelfCheckResult.isolation_check.loaded_skills.length > 0 ? (
+                      <div>
+                        {agentSelfCheckResult.isolation_check.loaded_skills.map((skill, index) => (
+                          <code
+                            key={`${skill.name}-${skill.location || 'builtin'}-${index}`}
+                            title={skill.location && skill.location !== '<built-in>' ? skill.location : 'OpenCode 内建'}
+                          >
+                            {skill.name} · {skill.location && skill.location !== '<built-in>' ? skill.location : 'OpenCode 内建'}
+                          </code>
+                        ))}
+                      </div>
+                    ) : (
+                      <small>未加载 Skill</small>
+                    )}
+                  </div>
+                  {agentSelfCheckResult.isolation_check.violations.length > 0 && (
+                    <div className="agent-isolation-violations">
+                      <span>越界项</span>
+                      <ul>
+                        {agentSelfCheckResult.isolation_check.violations.map((violation, index) => (
+                          <li key={`${violation}-${index}`}>{violation}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+              {Boolean(agentSelfCheckResult.tool_checks?.length) && (
+                <div className="agent-tool-checks">
+                  <div className="agent-tool-checks-head">
+                    <strong>已集成工具校验</strong>
+                    <span>{agentSelfCheckResult.tool_check_summary || '已完成工具校验'}</span>
+                  </div>
+                  <div className="agent-tool-check-grid">
+                    {(agentSelfCheckResult.tool_checks || []).map((item) => {
+                      const meta = agentToolCheckStatusMeta[item.status];
+                      return (
+                        <div className={`agent-tool-check-item is-${item.status}`} key={item.id} title={[item.message, item.resolved_source, item.expected_path].filter(Boolean).join('\n')}>
+                          <div>
+                            <strong>{item.label || item.command}</strong>
+                            <em>{meta.label}</em>
+                          </div>
+                          <span>{item.message || meta.description}</span>
+                          <small>{item.resolved_type ? `${item.resolved_type}：${item.resolved_source || '-'}` : item.expected_path || '-'}</small>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <pre>{agentSelfCheckResult.detail_text}</pre>
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'about' && (
+        <AboutSettingsSection
+          appVersion={appVersion}
+          updateStatusText={updateStatusText}
+          updateStatus={updateStatus}
+          updateBusy={updateBusy}
+          onCheckUpdate={() => { void checkForUpdates(); }}
+          onInstallUpdate={() => { void installDownloadedUpdate(); }}
+          onOpenLicenseActivation={() => setOfflineLicenseDialogOpen(true)}
+        />
+      )}
+      </div>
+      <OfflineLicenseActivationDialog
+        open={offlineLicenseDialogOpen}
+        onOpenChange={setOfflineLicenseDialogOpen}
+        onActivated={setLicenseStatus}
+      />
+      <FloatingToolbar groups={settingsToolbarGroups} label="设置保存工具条" />
+    </div>
+  );
+}
+
+export default SettingsPage;

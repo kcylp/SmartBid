@@ -1,0 +1,11 @@
+{
+  "projectName": "citichic-bid-client",
+  "appId": "com.citichic.bid.autodept",
+  "productName": "中信重工开诚智能投标专用",
+  "buildId": "development-build",
+  "gitCommitSha": "",
+  "builtAt": "2026-07-23T11:07:42.573Z",
+  "keyId": "official-build-key-2026-01",
+  "algorithm": "ECDSA_P256_SHA256",
+  "signature": ""
+}

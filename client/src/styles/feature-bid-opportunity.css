@@ -1,0 +1,606 @@
+/* ══════════════════════════════════════════════════   投标机会 / 招标雷达 (BidOpportunityPage)
+   企业级稳重风格：高密度信息、克制配色、中信红点缀
+   ══════════════════════════════════════════════════*/
+
+.bid-opportunity-page {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+/* ── 页头 ── */
+
+.opportunity-page-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 4px 2px 0;
+}
+
+.opportunity-page-header-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.opportunity-page-header-copy .section-kicker {
+  color: var(--yb-primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.opportunity-page-header-copy h2 {
+  margin: 0;
+  color: var(--yb-text);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.opportunity-page-header-copy p {
+  margin: 0;
+  color: var(--yb-text-soft);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.opportunity-page-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ── 错误横幅 ── */
+
+.opportunity-error-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: #8a1c1c;
+  background: rgba(var(--citichic-brand-primary-rgb), 0.06);
+  border: 1px solid rgba(var(--citichic-brand-primary-rgb), 0.2);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.opportunity-error-banner strong {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.opportunity-error-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.opportunity-error-banner button {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+/* ── 主体布局 ── */
+
+.opportunity-layout {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  overflow: hidden;
+}
+
+/* ── 左侧配置侧栏 ── */
+
+.opportunity-sidebar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.opportunity-card {
+  flex: 0 0 auto;
+  background: var(--yb-surface);
+  border: 1px solid var(--yb-border);
+  border-radius: 12px;
+  box-shadow: var(--yb-shadow-xs);
+  overflow: hidden;
+}
+
+.opportunity-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--yb-border-soft);
+  background: linear-gradient(180deg, rgba(247, 248, 250, 0.6), transparent);
+}
+
+.opportunity-card-head h3 {
+  margin: 0;
+  color: var(--yb-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.opportunity-card-head .head-action {
+  padding: 3px 10px;
+  color: var(--yb-primary);
+  background: rgba(var(--citichic-brand-primary-rgb), 0.08);
+  border: 1px solid rgba(var(--citichic-brand-primary-rgb), 0.14);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--yb-duration-fast) ease;
+}
+
+.opportunity-card-head .head-action:hover {
+  background: rgba(var(--citichic-brand-primary-rgb), 0.14);
+}
+
+.opportunity-card-body {
+  padding: 10px 12px;
+}
+
+/* 数据源列表*/
+
+.opportunity-source-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 8px;
+  border-radius: 8px;
+}
+
+.opportunity-source-item + .opportunity-source-item {
+  border-top: 1px solid var(--yb-border-soft);
+}
+
+.opportunity-source-toggle {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.opportunity-source-toggle input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--yb-primary);
+  cursor: pointer;
+}
+
+.opportunity-source-name {
+  min-width: 0;
+  color: var(--yb-text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opportunity-source-side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.opportunity-source-status {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--yb-border);
+}
+
+.opportunity-source-status.is-ok {
+  background: #168a4a;
+}
+
+.opportunity-source-status.is-error {
+  background: var(--yb-primary);
+}
+
+.opportunity-link-action {
+  padding: 2px 7px;
+  color: var(--yb-text-muted);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.opportunity-link-action:hover {
+  color: var(--yb-primary);
+}
+
+/* 关键词列表*/
+
+.opportunity-keyword-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.opportunity-keyword-item + .opportunity-keyword-item {
+  border-top: 1px solid var(--yb-border-soft);
+}
+
+.opportunity-keyword-toggle {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.opportunity-keyword-toggle input {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--yb-primary);
+}
+
+.opportunity-keyword-word {
+  min-width: 0;
+  color: var(--yb-text);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opportunity-keyword-word.is-off {
+  color: var(--yb-text-muted);
+  text-decoration: line-through;
+}
+
+.opportunity-keyword-remove {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--yb-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.opportunity-keyword-remove:hover {
+  color: var(--yb-primary);
+  background: rgba(var(--citichic-brand-primary-rgb), 0.08);
+}
+
+.opportunity-empty-hint {
+  margin: 8px 4px;
+  color: var(--yb-text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* 状态卡片*/
+
+.opportunity-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 4px;
+}
+
+.opportunity-status-cell {
+  display: grid;
+  gap: 2px;
+  padding: 10px 8px;
+  text-align: center;
+  background: var(--yb-bg);
+  border-radius: 8px;
+}
+
+.opportunity-status-cell span {
+  color: var(--yb-text-muted);
+  font-size: 11.5px;
+}
+
+.opportunity-status-cell strong {
+  color: var(--yb-text);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.opportunity-last-fetch {
+  margin: 10px 12px 12px;
+  color: var(--yb-text-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* ── 右侧公告栏── */
+
+.opportunity-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.opportunity-main-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 4px;
+}
+
+.opportunity-main-head h3 {
+  margin: 0;
+  color: var(--yb-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.opportunity-main-head .announcement-count {
+  color: var(--yb-text-muted);
+  font-size: 13px;
+}
+
+.opportunity-announcement-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.opportunity-announcement-list {
+  display: grid;
+  gap: 10px;
+}
+
+.opportunity-announcement-card {
+  display: flex;
+  gap: 14px;
+  padding: 15px 18px;
+  background: var(--yb-surface);
+  border: 1px solid var(--yb-border);
+  border-left: 3px solid var(--yb-border);
+  border-radius: 10px;
+  box-shadow: var(--yb-shadow-xs);
+  transition: border-color var(--yb-duration-fast) ease, box-shadow var(--yb-duration-fast) ease;
+}
+
+.opportunity-announcement-card:hover {
+  border-left-color: var(--yb-primary);
+  box-shadow: var(--yb-shadow-sm);
+}
+
+.opportunity-announcement-card.is-unread {
+  border-left-color: var(--yb-primary);
+  background: linear-gradient(90deg, rgba(var(--citichic-brand-primary-rgb), 0.025), var(--yb-surface) 40%);
+}
+
+.opportunity-announcement-body {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+}
+
+.opportunity-announcement-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.opportunity-announcement-title a {
+  color: var(--yb-text);
+  text-decoration: none;
+}
+
+.opportunity-announcement-title a:hover {
+  color: var(--yb-primary);
+}
+
+.opportunity-announcement-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.opportunity-meta-tag {
+  padding: 2px 8px;
+  color: var(--yb-text-soft);
+  background: var(--yb-bg);
+  border: 1px solid var(--yb-border-soft);
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.opportunity-meta-tag.is-type {
+  color: var(--yb-primary);
+  background: rgba(var(--citichic-brand-primary-rgb), 0.07);
+  border-color: rgba(var(--citichic-brand-primary-rgb), 0.16);
+}
+
+.opportunity-meta-time {
+  color: var(--yb-text-muted);
+  font-size: 11.5px;
+}
+
+.opportunity-announcement-purchaser {
+  margin: 0;
+  color: var(--yb-text-soft);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opportunity-announcement-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.opportunity-source-badge {
+  padding: 3px 9px;
+  color: var(--yb-text-muted);
+  background: var(--yb-bg);
+  border: 1px solid var(--yb-border-soft);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.opportunity-unread-dot {
+  width: 9px;
+  height: 9px;
+  background: var(--yb-primary);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(var(--citichic-brand-primary-rgb), 0.12);
+}
+
+/* 空态 / 加载 */
+
+.opportunity-empty-state,
+.opportunity-loading-state {
+  display: grid;
+  min-height: 240px;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 40px;
+  color: var(--yb-text-muted);
+  text-align: center;
+  background: var(--yb-surface);
+  border: 1px dashed var(--yb-border);
+  border-radius: 12px;
+}
+
+.opportunity-empty-state strong {
+  color: var(--yb-text);
+  font-size: 16px;
+}
+
+.opportunity-empty-state p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ── 思通配置弹窗── */
+
+.opportunity-config-dialog {
+  display: grid;
+  width: min(460px, calc(100vw - 48px));
+  gap: 16px;
+  padding: 24px;
+  background: var(--yb-surface);
+  border: 1px solid var(--yb-border);
+  border-radius: 14px;
+  box-shadow: var(--yb-shadow-lg);
+}
+
+.opportunity-config-dialog h3 {
+  margin: 0;
+  color: var(--yb-text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.opportunity-config-dialog p {
+  margin: 0;
+  color: var(--yb-text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.opportunity-config-field {
+  display: grid;
+  gap: 6px;
+}
+
+.opportunity-config-field span {
+  color: var(--yb-text-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.opportunity-config-field input {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  color: var(--yb-text);
+  background: var(--yb-bg);
+  border: 1px solid var(--yb-border);
+  border-radius: 8px;
+  outline: none;
+  font-size: 13.5px;
+}
+
+.opportunity-config-field input:focus {
+  background: var(--yb-surface);
+  border-color: rgba(var(--citichic-brand-primary-rgb), 0.5);
+  box-shadow: 0 0 0 3px rgba(var(--citichic-brand-primary-rgb), 0.1);
+}
+
+.opportunity-config-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 响应式*/
+
+@media (max-width: 980px) {
+  .opportunity-layout {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .opportunity-sidebar {
+    overflow: visible;
+  }
+}
