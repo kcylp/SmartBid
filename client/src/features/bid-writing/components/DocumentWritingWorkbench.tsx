@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarkdownRenderer, useConfirm, useToast } from '../../../shared/ui';
 import type { WordExportProgressEvent } from '../../../shared/types/ipc';
+import { DEFAULT_EXPORT_FORMAT, type ExportTemplateRecord } from '../../../shared/types/exportFormat';
 import type {
   BidWritingActionResult,
   BidWritingKind,
   BidWritingMaterialRole,
   BidWritingWorkspaceState,
 } from '../types';
+import { canExportFormalWordFromWorkbench } from '../services/formalExportPolicy';
 
 interface DocumentWritingWorkbenchProps {
   kind: BidWritingKind;
@@ -30,12 +32,95 @@ interface WorkbenchExportState {
   error?: string;
 }
 
+interface BidWritingProjectSummary {
+  id: string;
+  name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface BidWritingProjectList {
+  active_project_id: string;
+  projects: BidWritingProjectSummary[];
+}
+
+interface BidWritingExportRecord {
+  id: string;
+  kind: BidWritingKind;
+  file_name: string;
+  path: string;
+  template_name: string;
+  sha256?: string;
+  size_bytes?: number;
+  exported_at: string;
+  preflight?: unknown;
+}
+
+interface ProjectWorkspaceState extends BidWritingWorkspaceState {
+  project_id: string;
+}
+
+interface BidWritingBridge {
+  listProjects?: () => Promise<BidWritingProjectList>;
+  createProject?: (payload: { name: string }) => Promise<BidWritingProjectSummary>;
+  setActiveProject?: (projectId: string) => Promise<BidWritingProjectList>;
+  load: (kind: BidWritingKind, projectId?: string) => Promise<ProjectWorkspaceState>;
+  uploadMaterials: (kind: BidWritingKind, role: BidWritingMaterialRole, projectId?: string) => Promise<BidWritingActionResult>;
+  removeMaterial: (kind: BidWritingKind, materialId: string, projectId?: string) => Promise<ProjectWorkspaceState>;
+  setMaterialEnabled: (kind: BidWritingKind, materialId: string, enabled: boolean, projectId?: string) => Promise<ProjectWorkspaceState>;
+  saveInstruction: (kind: BidWritingKind, instruction: string, projectId?: string) => Promise<ProjectWorkspaceState>;
+  saveDraft: (kind: BidWritingKind, draft: string, projectId?: string) => Promise<ProjectWorkspaceState>;
+  clearConversation: (kind: BidWritingKind, projectId?: string) => Promise<ProjectWorkspaceState>;
+  analyze: (kind: BidWritingKind, projectId?: string) => Promise<BidWritingActionResult>;
+  chat: (kind: BidWritingKind, message: string, projectId?: string) => Promise<BidWritingActionResult>;
+  generate: (kind: BidWritingKind, request: string, projectId?: string) => Promise<BidWritingActionResult>;
+  recordExport?: (projectId: string, record: Omit<BidWritingExportRecord, 'id'> & { id?: string }) => Promise<BidWritingExportRecord>;
+  listExportHistory?: (projectId: string, kind?: BidWritingKind) => Promise<BidWritingExportRecord[]>;
+}
+
+interface WordExportResultDetails {
+  success: boolean;
+  canceled?: boolean;
+  path?: string;
+  message?: string;
+  warnings?: string[];
+  sha256?: string;
+  size_bytes?: number;
+  file_name?: string;
+  template_name?: string;
+  exported_at?: string;
+  blocked?: boolean;
+  preflight?: {
+    findings: Array<{ type: string; value: string; material_name: string }>;
+    blocking: boolean;
+    overridden?: boolean;
+  };
+}
+
+interface ExportCoverFields {
+  documentTitle: string;
+  projectName: string;
+  projectNumber: string;
+  bidderName: string;
+  documentDate: string;
+  confidentiality: string;
+}
+
 const initialExportState: WorkbenchExportState = {
   running: false,
   progress: 0,
   message: '',
   warnings: [],
 };
+
+const referenceOnlyRoles = new Set<BidWritingMaterialRole>(['history', 'template', 'reference']);
+
+function todayInputValue() {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 const roleOptions: Record<BidWritingKind, RoleOption[]> = {
   technical: [
@@ -94,10 +179,24 @@ function getExportProjectName(kind: BidWritingKind, materials: BidWritingWorkspa
   return withoutExtension || (kind === 'business' ? '商务标书' : '技术方案');
 }
 
+function getFileName(filePath: string) {
+  return filePath.split(/[\\/]/).filter(Boolean).pop() || '投标文件.docx';
+}
+
+function formatFileSize(size = 0) {
+  if (!size) return '';
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' }: DocumentWritingWorkbenchProps) {
   const copy = workbenchCopy[kind];
   const roles = roleOptions[kind];
-  const [workspace, setWorkspace] = useState<BidWritingWorkspaceState | null>(null);
+  const allowFormalWordExport = canExportFormalWordFromWorkbench(kind);
+  const [workspace, setWorkspace] = useState<ProjectWorkspaceState | null>(null);
+  const [projects, setProjects] = useState<BidWritingProjectSummary[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState('');
+  const [newProjectName, setNewProjectName] = useState('');
   const [selectedRole, setSelectedRole] = useState<BidWritingMaterialRole>(roles[0].value);
   const [instruction, setInstruction] = useState('');
   const [request, setRequest] = useState('');
@@ -106,27 +205,71 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
   const [busyAction, setBusyAction] = useState<BusyAction>('load');
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [exportState, setExportState] = useState<WorkbenchExportState>(initialExportState);
+  const [exportPanelOpen, setExportPanelOpen] = useState(false);
+  const [exportTemplates, setExportTemplates] = useState<ExportTemplateRecord[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [includeToc, setIncludeToc] = useState(true);
+  const [coverFields, setCoverFields] = useState<ExportCoverFields>({
+    documentTitle: kind === 'business' ? '商务投标文件' : '技术投标文件',
+    projectName: '',
+    projectNumber: '',
+    bidderName: '中信重工开诚智能装备有限公司',
+    documentDate: todayInputValue(),
+    confidentiality: '内部资料',
+  });
+  const [exportHistory, setExportHistory] = useState<BidWritingExportRecord[]>([]);
   const messageEndRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
   const { confirm } = useConfirm();
 
-  const bridge = window.citichic?.bidWriting;
+  const bridge = window.citichic?.bidWriting as unknown as BidWritingBridge | undefined;
   const enabledMaterials = useMemo(
     () => workspace?.materials.filter((material) => material.enabled) || [],
     [workspace?.materials],
+  );
+  const currentProjectMaterials = useMemo(
+    () => workspace?.materials.filter((material) => !referenceOnlyRoles.has(material.role)) || [],
+    [workspace?.materials],
+  );
+  const referenceMaterials = useMemo(
+    () => workspace?.materials.filter((material) => referenceOnlyRoles.has(material.role)) || [],
+    [workspace?.materials],
+  );
+  const activeProject = useMemo(
+    () => projects.find((project) => project.id === activeProjectId) || null,
+    [activeProjectId, projects],
+  );
+  const selectedTemplate = useMemo(
+    () => exportTemplates.find((template) => template.template_id === selectedTemplateId) || null,
+    [exportTemplates, selectedTemplateId],
   );
   const roleLabelMap = useMemo(() => new Map(roles.map((item) => [item.value, item.label])), [roles]);
   const instructionDirty = instruction !== (workspace?.instruction || '');
   const draftDirty = draft !== (workspace?.draft || '');
   const busy = busyAction !== null;
+  const projectId = workspace?.project_id || activeProjectId;
 
   const applyWorkspace = (
-    next: BidWritingWorkspaceState,
+    next: ProjectWorkspaceState,
     options: { preserveInstruction?: boolean; preserveDraft?: boolean } = {},
   ) => {
     setWorkspace(next);
     if (!options.preserveInstruction) setInstruction(next.instruction || '');
     if (!options.preserveDraft) setDraft(next.draft || '');
+  };
+
+  const refreshExportHistory = async (projectId: string) => {
+    if (!bridge?.listExportHistory || !projectId) {
+      setExportHistory([]);
+      return;
+    }
+    try {
+      const records = await bridge.listExportHistory(projectId, kind);
+      setExportHistory(records || []);
+    } catch {
+      setExportHistory([]);
+    }
   };
 
   useEffect(() => {
@@ -138,9 +281,28 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       showToast('资料写作服务尚未加载，请重启软件后再试', 'error');
       return () => { cancelled = true; };
     }
-    bridge.load(kind)
-      .then((next) => {
-        if (!cancelled) applyWorkspace(next);
+    Promise.resolve()
+      .then(async () => {
+        const projectList = bridge.listProjects ? await bridge.listProjects() : null;
+        const targetProjectId = projectList?.active_project_id || '';
+        const next = await bridge.load(kind, targetProjectId || undefined);
+        if (cancelled) return;
+
+        const resolvedProjectId = next.project_id || targetProjectId || 'local-workspace';
+        const nextProjects = projectList?.projects?.length
+          ? projectList.projects
+          : [{ id: resolvedProjectId, name: '当前投标项目' }];
+        const projectName = nextProjects.find((project) => project.id === resolvedProjectId)?.name || '当前投标项目';
+
+        setProjects(nextProjects);
+        setActiveProjectId(resolvedProjectId);
+        applyWorkspace({ ...next, project_id: resolvedProjectId });
+        setCoverFields((previous) => ({
+          ...previous,
+          documentTitle: kind === 'business' ? '商务投标文件' : '技术投标文件',
+          projectName,
+        }));
+        await refreshExportHistory(resolvedProjectId);
       })
       .catch((error) => {
         if (!cancelled) showToast(getErrorMessage(error, '加载写作工作区失败'), 'error');
@@ -159,7 +321,74 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
 
   useEffect(() => {
     setExportState(initialExportState);
+    setExportPanelOpen(false);
   }, [kind]);
+
+  const handleProjectChange = async (nextProjectId: string) => {
+    if (!bridge || busy || !nextProjectId || nextProjectId === projectId) return;
+    if ((instructionDirty || draftDirty) && !(await confirm({
+      message: '当前项目有未保存内容。切换后这些修改不会写入本机，确定继续吗？',
+      confirmLabel: '切换项目',
+    }))) return;
+
+    setBusyAction('load');
+    try {
+      const projectList = bridge.setActiveProject ? await bridge.setActiveProject(nextProjectId) : null;
+      const next = await bridge.load(kind, nextProjectId);
+      if (projectList?.projects?.length) setProjects(projectList.projects);
+      setActiveProjectId(nextProjectId);
+      applyWorkspace({ ...next, project_id: next.project_id || nextProjectId });
+      setRequest('');
+      setExportState(initialExportState);
+      setExportPanelOpen(false);
+      setCoverFields((previous) => ({
+        ...previous,
+        projectName: projects.find((project) => project.id === nextProjectId)?.name || getExportProjectName(kind, next.materials),
+      }));
+      await refreshExportHistory(nextProjectId);
+    } catch (error) {
+      showToast(getErrorMessage(error, '切换投标项目失败'), 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCreateProject = async () => {
+    const name = newProjectName.trim();
+    if (!bridge?.createProject || busy) {
+      if (!bridge?.createProject) showToast('当前版本尚未加载项目管理服务，请更新或重启软件', 'info');
+      return;
+    }
+    if (!name) {
+      showToast('请填写新项目名称', 'info');
+      return;
+    }
+    if ((instructionDirty || draftDirty) && !(await confirm({
+      message: '当前项目有未保存内容。新建项目会切换工作区，确定继续吗？',
+      confirmLabel: '新建并切换',
+    }))) return;
+
+    setBusyAction('load');
+    try {
+      const project = await bridge.createProject({ name });
+      const projectList = bridge.listProjects ? await bridge.listProjects() : null;
+      const next = await bridge.load(kind, project.id);
+      setProjects(projectList?.projects?.length ? projectList.projects : [...projects, project]);
+      setActiveProjectId(project.id);
+      applyWorkspace({ ...next, project_id: next.project_id || project.id });
+      setNewProjectName('');
+      setRequest('');
+      setExportState(initialExportState);
+      setExportPanelOpen(false);
+      setCoverFields((previous) => ({ ...previous, projectName: project.name, projectNumber: '' }));
+      setExportHistory([]);
+      showToast(`已新建项目“${project.name}”`, 'success');
+    } catch (error) {
+      showToast(getErrorMessage(error, '新建投标项目失败'), 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const runResultAction = async (
     action: Exclude<BusyAction, 'load' | 'material' | null>,
@@ -203,14 +432,14 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
 
   const handleUpload = () => runResultAction(
     'upload',
-    () => bridge!.uploadMaterials(kind, selectedRole),
+    () => bridge!.uploadMaterials(kind, selectedRole, projectId),
     '导入资料失败',
     { preserveInstruction: instructionDirty, preserveDraft: draftDirty },
   );
 
   const handleToggleMaterial = (materialId: string, enabled: boolean) => updateWorkspace(
     'material',
-    () => bridge!.setMaterialEnabled(kind, materialId, enabled),
+    () => bridge!.setMaterialEnabled(kind, materialId, enabled, projectId),
     enabled ? '资料已启用' : '资料已停用',
     '更新资料状态失败',
     { preserveInstruction: instructionDirty, preserveDraft: draftDirty },
@@ -218,26 +447,26 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
 
   const handleRemoveMaterial = async (materialId: string, materialName: string) => {
     if (!(await confirm({ message: `确定移除“${materialName}”吗？原始文件不会被删除。`, tone: 'danger', confirmLabel: '移除' }))) return;
-    void updateWorkspace('material', () => bridge!.removeMaterial(kind, materialId), '资料已移除', '移除资料失败', { preserveInstruction: instructionDirty, preserveDraft: draftDirty });
+    void updateWorkspace('material', () => bridge!.removeMaterial(kind, materialId, projectId), '资料已移除', '移除资料失败', { preserveInstruction: instructionDirty, preserveDraft: draftDirty });
   };
 
   const handleSaveInstruction = () => updateWorkspace(
     'instruction',
-    () => bridge!.saveInstruction(kind, instruction),
+    () => bridge!.saveInstruction(kind, instruction, projectId),
     '长期写作要求已保存',
     '保存写作要求失败',
     { preserveDraft: draftDirty },
   );
 
   const saveInstructionBeforeAi = async () => {
-    if (instructionDirty) await bridge!.saveInstruction(kind, instruction);
+    if (instructionDirty) await bridge!.saveInstruction(kind, instruction, projectId);
   };
 
   const handleAnalyze = () => runResultAction(
     'analyze',
     async () => {
       await saveInstructionBeforeAi();
-      return bridge!.analyze(kind);
+      return bridge!.analyze(kind, projectId);
     },
     '资料分析失败',
     { preserveDraft: draftDirty },
@@ -253,7 +482,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       'chat',
       async () => {
         await saveInstructionBeforeAi();
-        return bridge!.chat(kind, message);
+        return bridge!.chat(kind, message, projectId);
       },
       '写作对话失败',
       { afterSuccess: () => setRequest(''), preserveDraft: draftDirty },
@@ -267,7 +496,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       'generate',
       async () => {
         await saveInstructionBeforeAi();
-        return bridge!.generate(kind, request.trim());
+        return bridge!.generate(kind, request.trim(), projectId);
       },
       '生成初稿失败',
       {
@@ -281,17 +510,56 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
 
   const handleSaveDraft = () => updateWorkspace(
     'draft',
-    () => bridge!.saveDraft(kind, draft),
+    () => bridge!.saveDraft(kind, draft, projectId),
     '草稿已保存到本机工作区',
     '保存草稿失败',
     { preserveInstruction: instructionDirty },
   );
 
-  const handleExportWord = async () => {
+  const handleOpenExportPanel = async () => {
+    if (!allowFormalWordExport) {
+      showToast('技术工作台草稿请在正式技术方案页面统一导出 Word', 'info');
+      return;
+    }
     const content = draft.trim();
     if (!content) {
       showToast('请先生成或填写草稿内容', 'info');
       setActiveTab('draft');
+      return;
+    }
+    setExportPanelOpen(true);
+    setCoverFields((previous) => ({
+      ...previous,
+      projectName: previous.projectName || activeProject?.name || getExportProjectName(kind, workspace?.materials || []),
+    }));
+    if (!window.citichic?.templates?.list) return;
+
+    setTemplatesLoading(true);
+    try {
+      const templates = await window.citichic.templates.list();
+      setExportTemplates(templates || []);
+      setSelectedTemplateId((previous) => templates?.some((template) => template.template_id === previous) ? previous : '');
+    } catch (error) {
+      setExportTemplates([]);
+      setSelectedTemplateId('');
+      showToast(getErrorMessage(error, '读取 Word 模板失败，将使用内置标准格式'), 'info');
+    } finally {
+      setTemplatesLoading(false);
+    }
+  };
+
+  const handleExportWord = async () => {
+    if (!allowFormalWordExport) {
+      showToast('技术工作台草稿不能作为第二份正式技术文档导出', 'info');
+      return;
+    }
+    const content = draft.trim();
+    if (!content) {
+      showToast('请先生成或填写草稿内容', 'info');
+      return;
+    }
+    if (!coverFields.documentTitle.trim() || !coverFields.projectName.trim() || !coverFields.bidderName.trim()) {
+      showToast('请完整填写文档名称、项目名称和投标人', 'info');
       return;
     }
     if (!window.citichic?.export?.exportWord) {
@@ -299,15 +567,37 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       return;
     }
 
-    const requestId = `bid-writing-export-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const requestId = 'bid-writing-export-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    const basePayload = {
+      requestId,
+      project_id: projectId,
+      document_kind: kind,
+      project_name: coverFields.projectName.trim(),
+      document_title: coverFields.documentTitle.trim(),
+      cover: {
+        title: coverFields.documentTitle.trim(),
+        project_name: coverFields.projectName.trim(),
+        tender_number: coverFields.projectNumber.trim(),
+        bidder: coverFields.bidderName.trim(),
+        date: coverFields.documentDate,
+        confidentiality: coverFields.confidentiality.trim(),
+      },
+      include_toc: includeToc,
+      include_ai_disclaimer: false,
+      outline: [
+        {
+          id: kind + '-draft',
+          title: coverFields.documentTitle.trim(),
+          description: '',
+          content,
+        },
+      ],
+      export_format: selectedTemplate?.config || DEFAULT_EXPORT_FORMAT,
+      materials: (workspace?.materials || []).filter((material) => material.enabled),
+    };
     let unsubscribe: (() => void) | undefined;
     setBusyAction('export');
-    setExportState({
-      running: true,
-      progress: 2,
-      message: '正在准备 Word 文档。',
-      warnings: [],
-    });
+    setExportState({ running: true, progress: 2, message: '正在准备 Word 文档。', warnings: [] });
 
     try {
       unsubscribe = window.citichic.export.onWordExportProgress((event: WordExportProgressEvent) => {
@@ -322,23 +612,37 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
         }));
       });
 
-      const result = await window.citichic.export.exportWord({
-        requestId,
-        project_name: getExportProjectName(kind, workspace?.materials || []),
-        outline: [
-          {
-            id: `${kind}-draft`,
-            title: kind === 'business' ? '商务标正文' : '技术方案正文',
-            description: '',
-            content,
-          },
-        ],
-      });
+      let result = await window.citichic.export.exportWord(basePayload) as WordExportResultDetails;
+      if (result.blocked && result.preflight?.findings.length) {
+        const findingSummary = result.preflight.findings.slice(0, 5)
+          .map((finding) => (finding.material_name || '历史资料') + '：' + finding.value)
+          .join('；');
+        setExportState((previous) => ({
+          ...previous,
+          running: false,
+          progress: 0,
+          message: result.message || '导出前检查发现疑似历史项目事实。',
+        }));
+        const approved = await confirm({
+          message: '发现疑似沿用历史项目事实：' + findingSummary + (result.preflight.findings.length > 5 ? ' 等' : '') + '。请先核对；确认这些内容适用于当前项目后，才能继续导出。',
+          tone: 'danger',
+          confirmLabel: '已核对，继续导出',
+        });
+        if (!approved) {
+          showToast('已停止导出，请修正疑似历史项目内容后重试', 'info');
+          return;
+        }
+        setExportState({ running: true, progress: 2, message: '已记录人工确认，正在生成 Word 文档。', warnings: [] });
+        result = await window.citichic.export.exportWord({ ...basePayload, preflight_override: true }) as WordExportResultDetails;
+      }
 
       if (result.canceled) {
         setExportState(initialExportState);
         showToast('已取消导出', 'info');
         return;
+      }
+      if (!result.success || !result.path) {
+        throw new Error(result.message || '导出 Word 失败');
       }
 
       setExportState((previous) => ({
@@ -350,6 +654,24 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
         warnings: result.warnings || previous.warnings,
       }));
       showToast(result.message || 'Word 已导出', result.warnings?.length ? 'info' : 'success');
+
+      if (bridge?.recordExport && projectId) {
+        try {
+          await bridge.recordExport(projectId, {
+            kind,
+            file_name: result.file_name || getFileName(result.path),
+            path: result.path,
+            template_name: result.template_name || selectedTemplate?.template_name || DEFAULT_EXPORT_FORMAT.template_name,
+            sha256: result.sha256 || '',
+            size_bytes: result.size_bytes || 0,
+            preflight: result.preflight || null,
+            exported_at: result.exported_at || new Date().toISOString(),
+          });
+          await refreshExportHistory(projectId);
+        } catch (historyError) {
+          showToast(getErrorMessage(historyError, 'Word 已导出，但写入导出历史失败'), 'info');
+        }
+      }
     } catch (error) {
       const message = getErrorMessage(error, '导出 Word 失败');
       setExportState((previous) => ({
@@ -375,10 +697,50 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
     }
   };
 
+  const handleOpenHistoryFile = async (record: BidWritingExportRecord) => {
+    if (!record.path || !window.citichic?.export?.openFile) return;
+    try {
+      await window.citichic.export.openFile(record.path);
+    } catch (error) {
+      showToast(getErrorMessage(error, '打开历史 Word 文件失败，文件可能已移动'), 'error');
+    }
+  };
+
   const handleClearConversation = async () => {
     if (!workspace?.messages.length || !(await confirm({ message: '确定清空当前工作台的全部对话记录吗？', tone: 'danger', confirmLabel: '清空' }))) return;
-    void updateWorkspace('clear', () => bridge!.clearConversation(kind), '对话已清空', '清空对话失败', { preserveInstruction: instructionDirty, preserveDraft: draftDirty });
+    void updateWorkspace('clear', () => bridge!.clearConversation(kind, projectId), '对话已清空', '清空对话失败', { preserveInstruction: instructionDirty, preserveDraft: draftDirty });
   };
+
+  const renderMaterial = (material: ProjectWorkspaceState['materials'][number], referenceOnly: boolean) => (
+    <article key={material.id} className={`bid-writing-material ${material.enabled ? 'is-enabled' : 'is-disabled'} ${referenceOnly ? 'is-reference' : ''}`}>
+      <label className="bid-writing-material-toggle">
+        <input
+          type="checkbox"
+          checked={material.enabled}
+          disabled={busy}
+          onChange={(event) => void handleToggleMaterial(material.id, event.target.checked)}
+        />
+        <span aria-hidden="true" />
+      </label>
+      <div className="bid-writing-material-copy">
+        <strong title={material.name}>{material.name}</strong>
+        <small>
+          {roleLabelMap.get(material.role) || '其他资料'} · {material.content.length.toLocaleString('zh-CN')} 字符
+          <em>{referenceOnly ? '仅作参考' : '本项目事实'}</em>
+        </small>
+      </div>
+      <button
+        type="button"
+        className="bid-writing-icon-button"
+        title={"\u79fb\u9664\u8d44\u6599"}
+        aria-label={`移除资料 ${material.name}`}
+        disabled={busy}
+        onClick={() => handleRemoveMaterial(material.id, material.name)}
+      >
+        ×
+      </button>
+    </article>
+  );
 
   return (
     <section className={`bid-writing-workbench is-${kind} ${expanded ? 'is-expanded' : 'is-collapsed'}`}>
@@ -387,20 +749,49 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
           <span className="bid-writing-kicker">资料驱动写作</span>
           <h2>{copy.title}</h2>
           <div className="bid-writing-summary" aria-label="工作台状态">
+            <span className="is-project">{activeProject?.name || '当前投标项目'}</span>
             <span>{workspace?.materials.length || 0} 份资料</span>
             <span>{enabledMaterials.length} 份启用</span>
             <span>{workspace?.messages.length || 0} 条对话</span>
             {draftDirty && <span className="is-warning">草稿未保存</span>}
           </div>
         </div>
-        <button
-          type="button"
-          className="bid-writing-collapse-button"
-          onClick={() => setExpanded((value) => !value)}
-          aria-expanded={expanded}
-        >
-          {expanded ? '收起工作台' : '展开工作台'}
-        </button>
+        <div className="bid-writing-header-actions">
+          <div className="bid-writing-project-controls" aria-label="投标项目管理">
+            <label>
+              <span>当前项目</span>
+              <select value={activeProjectId} onChange={(event) => void handleProjectChange(event.target.value)} disabled={busy || projects.length < 2}>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+            </label>
+            {bridge?.createProject && (
+              <div className="bid-writing-project-create">
+                <input
+                  value={newProjectName}
+                  onChange={(event) => setNewProjectName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void handleCreateProject();
+                    }
+                  }}
+                  placeholder="新项目名称"
+                  disabled={busy}
+                  aria-label="新项目名称"
+                />
+                <button type="button" onClick={() => void handleCreateProject()} disabled={busy || !newProjectName.trim()}>新建</button>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="bid-writing-collapse-button"
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+          >
+            {expanded ? '收起工作台' : '展开工作台'}
+          </button>
+        </div>
       </header>
 
       {expanded && (
@@ -417,7 +808,12 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                 <label>
                   <span className="sr-only">资料类型</span>
                   <select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value as BidWritingMaterialRole)} disabled={busy}>
-                    {roles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                    <optgroup label="当前项目资料">
+                      {roles.filter((role) => !referenceOnlyRoles.has(role.value)).map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                    </optgroup>
+                    <optgroup label="历史/模板参考资料">
+                      {roles.filter((role) => referenceOnlyRoles.has(role.value)).map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                    </optgroup>
                   </select>
                 </label>
                 <button type="button" className="bid-writing-primary-button" onClick={() => void handleUpload()} disabled={busy || !bridge}>
@@ -430,33 +826,19 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                 {busyAction !== 'load' && !workspace?.materials.length && (
                   <div className="bid-writing-empty">尚未上传资料</div>
                 )}
-                {workspace?.materials.map((material) => (
-                  <article key={material.id} className={`bid-writing-material ${material.enabled ? 'is-enabled' : 'is-disabled'}`}>
-                    <label className="bid-writing-material-toggle">
-                      <input
-                        type="checkbox"
-                        checked={material.enabled}
-                        disabled={busy}
-                        onChange={(event) => void handleToggleMaterial(material.id, event.target.checked)}
-                      />
-                      <span aria-hidden="true" />
-                    </label>
-                    <div className="bid-writing-material-copy">
-                      <strong title={material.name}>{material.name}</strong>
-                      <small>{roleLabelMap.get(material.role) || '其他资料'} · {material.content.length.toLocaleString('zh-CN')} 字符</small>
-                    </div>
-                    <button
-                      type="button"
-                      className="bid-writing-icon-button"
-                      title="移除资料"
-                      aria-label={`移除资料 ${material.name}`}
-                      disabled={busy}
-                      onClick={() => handleRemoveMaterial(material.id, material.name)}
-                    >
-                      ×
-                    </button>
-                  </article>
-                ))}
+                {!!currentProjectMaterials.length && (
+                  <div className="bid-writing-material-group">
+                    <div className="bid-writing-material-group-head"><span>当前项目资料</span><strong>{currentProjectMaterials.length}</strong></div>
+                    {currentProjectMaterials.map((material) => renderMaterial(material, false))}
+                  </div>
+                )}
+                {!!referenceMaterials.length && (
+                  <div className="bid-writing-material-group is-reference">
+                    <div className="bid-writing-material-group-head"><span>历史/模板参考</span><strong>{referenceMaterials.length}</strong></div>
+                    <p>用于借鉴结构和表达，不应沿用旧项目名称、参数、金额或承诺。</p>
+                    {referenceMaterials.map((material) => renderMaterial(material, true))}
+                  </div>
+                )}
               </div>
             </section>
 
@@ -511,7 +893,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                   ) : (
                     <>
                       <button type="button" onClick={() => void handleSaveDraft()} disabled={busy || !draftDirty}>{busyAction === 'draft' ? '保存中...' : '保存草稿'}</button>
-                      <button type="button" onClick={() => void handleExportWord()} disabled={busy || !draft.trim()}>{busyAction === 'export' ? '导出中...' : '导出 Word'}</button>
+                      {allowFormalWordExport && <button type="button" onClick={() => void handleOpenExportPanel()} disabled={busy || !draft.trim()}>{exportPanelOpen ? '导出设置已展开' : '导出 Word'}</button>}
                     </>
                   )}
                 </div>
@@ -578,7 +960,62 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                     <span>{workspace?.draft_updated_at ? `上次保存 ${formatDateTime(workspace.draft_updated_at)}` : '尚未保存草稿'}</span>
                     {draftDirty && <strong>有未保存修改</strong>}
                   </footer>
-                  {(exportState.running || exportState.message || exportState.error || exportState.filePath) && (
+                  {allowFormalWordExport && exportPanelOpen && (
+                    <section className="bid-writing-export-panel" aria-label="Word 导出设置">
+                      <header>
+                        <div>
+                          <strong>Word 导出设置</strong>
+                          <span>确认模板和封面信息后生成正式可编辑文档</span>
+                        </div>
+                        <button type="button" onClick={() => setExportPanelOpen(false)} disabled={busyAction === 'export'}>关闭</button>
+                      </header>
+                      <div className="bid-writing-export-grid">
+                        <label className="is-wide">
+                          <span>版式模板</span>
+                          <select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)} disabled={templatesLoading || busyAction === 'export'}>
+                            <option value="">内置标准格式</option>
+                            {exportTemplates.map((template) => <option key={template.template_id} value={template.template_id}>{template.template_name}</option>)}
+                          </select>
+                          <small>{templatesLoading ? '正在读取模板...' : selectedTemplate ? '使用已保存的页边距、标题、正文、表格与图片样式' : '无自定义模板时也可直接导出'}</small>
+                        </label>
+                        <label>
+                          <span>文档名称</span>
+                          <input value={coverFields.documentTitle} onChange={(event) => setCoverFields((previous) => ({ ...previous, documentTitle: event.target.value }))} disabled={busyAction === 'export'} />
+                        </label>
+                        <label>
+                          <span>项目名称</span>
+                          <input value={coverFields.projectName} onChange={(event) => setCoverFields((previous) => ({ ...previous, projectName: event.target.value }))} disabled={busyAction === 'export'} />
+                        </label>
+                        <label>
+                          <span>项目编号</span>
+                          <input value={coverFields.projectNumber} onChange={(event) => setCoverFields((previous) => ({ ...previous, projectNumber: event.target.value }))} placeholder="可选" disabled={busyAction === 'export'} />
+                        </label>
+                        <label>
+                          <span>投标人</span>
+                          <input value={coverFields.bidderName} onChange={(event) => setCoverFields((previous) => ({ ...previous, bidderName: event.target.value }))} disabled={busyAction === 'export'} />
+                        </label>
+                        <label>
+                          <span>编制日期</span>
+                          <input type="date" value={coverFields.documentDate} onChange={(event) => setCoverFields((previous) => ({ ...previous, documentDate: event.target.value }))} disabled={busyAction === 'export'} />
+                        </label>
+                        <label>
+                          <span>密级</span>
+                          <input value={coverFields.confidentiality} onChange={(event) => setCoverFields((previous) => ({ ...previous, confidentiality: event.target.value }))} placeholder="可选" disabled={busyAction === 'export'} />
+                        </label>
+                        <label className="bid-writing-toc-option">
+                          <input type="checkbox" checked={includeToc} onChange={(event) => setIncludeToc(event.target.checked)} disabled={busyAction === 'export'} />
+                          <span>生成目录页</span>
+                        </label>
+                      </div>
+                      <div className="bid-writing-export-actions">
+                        <span>正式文档不附加 AI 生成声明</span>
+                        <button type="button" className="bid-writing-primary-button" onClick={() => void handleExportWord()} disabled={busyAction === 'export'}>
+                          {busyAction === 'export' ? '正在生成 Word...' : '开始导出'}
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                  {allowFormalWordExport && (exportState.running || exportState.message || exportState.error || exportState.filePath) && (
                     <div className={`bid-writing-export-status ${exportState.error ? 'is-error' : ''}`} role="status" aria-live="polite">
                       <div className="bid-writing-export-status-head">
                         <span>{exportState.error || exportState.message}</span>
@@ -599,6 +1036,19 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                         </ul>
                       )}
                     </div>
+                  )}
+                  {allowFormalWordExport && !!exportHistory.length && (
+                    <section className="bid-writing-export-history" aria-label="最近导出记录">
+                      <header><strong>最近导出</strong><span>当前项目 · {kind === 'business' ? '商务标' : '技术方案'}</span></header>
+                      <div>
+                        {exportHistory.slice(0, 5).map((record) => (
+                          <button type="button" key={record.id} onClick={() => void handleOpenHistoryFile(record)} title={record.path}>
+                            <span><strong>{record.file_name}</strong><small>{record.template_name || '标准格式'} · {formatDateTime(record.exported_at)} · {record.preflight ? '已安全检查' : '无预检记录'}{record.sha256 ? ' · SHA-256 ' + record.sha256.slice(0, 12) : ''}</small></span>
+                            <em>{formatFileSize(record.size_bytes) || '打开'}</em>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                   )}
                 </div>
               )}

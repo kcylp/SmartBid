@@ -2,6 +2,7 @@ import type { OutlineData, OutlineExpansionMode, OutlineMode } from '../../share
 
 export type TechnicalPlanStep = 'document-analysis' | 'bid-analysis' | 'outline-generation' | 'global-facts' | 'content-edit' | 'expand';
 export type TechnicalPlanWorkflowKind = 'technical-plan' | 'existing-plan-expansion';
+export type OriginalPlanUsage = 'unknown' | 'same-project-draft' | 'cross-project-reference';
 export type BidAnalysisMode = 'key' | 'full' | 'custom';
 export type BidAnalysisTaskStatus = 'idle' | 'running' | 'success' | 'error';
 export type BidSectionMode = 'single' | 'multiple';
@@ -40,6 +41,7 @@ export interface ContentGenerationOptions {
 export interface BackgroundTaskState {
   task_id: string;
   type: BackgroundTaskType;
+  project_id?: string;
   status: BackgroundTaskStatus;
   progress: number;
   logs: string[];
@@ -258,11 +260,13 @@ export interface DetectedBidSection {
 }
 
 export interface TechnicalPlanState {
+  projectId: string;
   workflowKind: TechnicalPlanWorkflowKind;
   step: TechnicalPlanStep;
   tenderFile: TechnicalPlanTenderFile | null;
   tenderFiles: TechnicalPlanTenderSourceFile[];
   originalPlanFile: TechnicalPlanOriginalPlanFile | null;
+  originalPlanUsage: OriginalPlanUsage;
   projectOverview: string;
   techRequirements: string;
   bidAnalysisMode: BidAnalysisMode;

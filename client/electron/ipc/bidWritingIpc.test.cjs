@@ -30,11 +30,16 @@ test('registers all bid writing channels and forwards normalized payloads', asyn
     'bid-writing:analyze',
     'bid-writing:chat',
     'bid-writing:clear-conversation',
+    'bid-writing:create-project',
     'bid-writing:generate',
+    'bid-writing:list-export-history',
+    'bid-writing:list-projects',
     'bid-writing:load',
+    'bid-writing:record-export',
     'bid-writing:remove-material',
     'bid-writing:save-draft',
     'bid-writing:save-instruction',
+    'bid-writing:set-active-project',
     'bid-writing:set-material-enabled',
     'bid-writing:upload-materials',
   ]);
@@ -61,5 +66,33 @@ test('registers all bid writing channels and forwards normalized payloads', asyn
     ['analyze', 'technical'],
     ['chat', 'technical', '写系统架构'],
     ['generate', 'business', '生成报价章节'],
+  ]);
+});
+test('registers project management channels and forwards project-aware loads', async () => {
+  const handlers = new Map();
+  const calls = [];
+  const ipcMain = { handle: (channel, handler) => handlers.set(channel, handler) };
+  const bidWritingWorkspace = {
+    listProjects: () => calls.push(['listProjects']),
+    createProject: (payload) => calls.push(['createProject', payload]),
+    setActiveProject: (projectId) => calls.push(['setActiveProject', projectId]),
+    load: (kind, projectId) => calls.push(['load', kind, projectId]),
+  };
+
+  registerBidWritingIpc({ bidWritingWorkspace, ipcMain });
+  assert.equal(handlers.has('bid-writing:list-projects'), true);
+  assert.equal(handlers.has('bid-writing:create-project'), true);
+  assert.equal(handlers.has('bid-writing:set-active-project'), true);
+
+  await handlers.get('bid-writing:list-projects')({});
+  await handlers.get('bid-writing:create-project')({}, { name: 'Alpha' });
+  await handlers.get('bid-writing:set-active-project')({}, 'project-1');
+  await handlers.get('bid-writing:load')({}, { kind: 'technical', projectId: 'project-1' });
+
+  assert.deepEqual(calls, [
+    ['listProjects'],
+    ['createProject', { name: 'Alpha' }],
+    ['setActiveProject', 'project-1'],
+    ['load', 'technical', 'project-1'],
   ]);
 });

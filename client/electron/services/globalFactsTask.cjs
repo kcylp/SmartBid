@@ -1,5 +1,6 @@
 const { buildBidSectionContextHint } = require('../utils/bidSectionContext.cjs');
 const { splitUserTextByContextLimit } = require('../utils/userTextSplitter.cjs');
+const { assertSameProjectExpansionSource, isSameProjectExpansion } = require('./technicalPlanSourcePolicy.cjs');
 
 const DEFAULT_CONTEXT_LENGTH_LIMIT = 400000;
 const GLOBAL_FACTS_CONTEXT_LIMIT_RATIO = 0.8;
@@ -10,7 +11,7 @@ const GLOBAL_FACTS_SYSTEM_PROMPT = `你是专业的投标技术方案事实变�
 1. 全局事实变量不是招标要求摘录、评分规则摘要或待办事项清单，而是技术方案正文中需要保持一致的确定性方案事实、响应设定、承诺口径或执行安排。
 2. 用户资料已经给出明确事实时，优先使用资料中的事实值。
 3. 用户资料只给出要求、约束或评价口径时，不要原样摘录为要求句；如果该内容会影响后续正文的一致写法，应转写为本方案已经采用、已经具备或统一承诺的事实表达。
-4. 用户资料没有给出具体值，但该信息对全文一致性重要，且当前任务允许补足时，可以根据项目语境模拟生成合理、稳定、不冲突的事实值。
+4. 用户资料没有给出具体值时，必须写为“待补充”或“待确认”，不得模拟、猜测或从其他项目资料复制具体事实值。
 
 通用要求：
 1. 输出必须使用简体中文。
@@ -786,11 +787,12 @@ async function runGlobalFactsTask({ aiService, workspaceStore, knowledgeBaseServ
   }
 
   const storedPlan = workspaceStore.loadTechnicalPlan() || {};
+  assertSameProjectExpansionSource(storedPlan);
   const tenderMarkdown = workspaceStore.readTenderMarkdown();
   if (!String(tenderMarkdown || '').trim()) {
     throw new Error('请先上传招标文件，再生成全局事实');
   }
-  const isExpansionWorkflow = storedPlan.workflowKind === 'existing-plan-expansion';
+  const isExpansionWorkflow = isSameProjectExpansion(storedPlan);
   let originalPlanMarkdown = '';
   if (isExpansionWorkflow) {
     if (!storedPlan.originalPlanFile) {
@@ -850,14 +852,8 @@ async function runGlobalFactsTask({ aiService, workspaceStore, knowledgeBaseServ
   technicalPlan = workspaceStore.updateTechnicalPlan({ globalFacts: groups });
   updateTask({ status: 'running', progress: 48, logs }, technicalPlan);
 
-  const knowledgePatch = await runKnowledgeGlobalFactPatches(aiService, { ...baseContext, groups }, knowledgeItems, log);
-  if (knowledgePatch.patches?.length) {
-    groups = mergeGlobalFactPatches(groups, knowledgePatch.patches);
-    technicalPlan = workspaceStore.updateTechnicalPlan({ globalFacts: groups });
-    updateTask({ status: 'running', progress: 66, logs }, technicalPlan);
-    log(`知识库全局事实补充已应用：${knowledgePatch.patches.length} 条。`, 66);
-  } else if (knowledgeItems.length) {
-    log('知识库未返回需要补充的全局事实变量。', 66);
+  if (knowledgeItems.length) {
+    log('知识库仅作为结构、写作风格和通用方法参考，不参与当前项目全局事实补值。', 66);
   }
 
   if (isExpansionWorkflow) {
@@ -883,6 +879,7 @@ async function runGlobalFactsTask({ aiService, workspaceStore, knowledgeBaseServ
 }
 
 module.exports = {
+  GLOBAL_FACTS_SYSTEM_PROMPT,
   mergeGlobalFactPatches,
   normalizeGlobalFactsPatchResponse,
   normalizeGlobalFactsResponse,

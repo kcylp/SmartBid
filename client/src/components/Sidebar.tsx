@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { useState, type ComponentType, type ReactElement, type SVGProps } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement, type SVGProps } from 'react';
 import { getAppMenuItems, getParentMenuItemBySection } from '../app/menuConfig';
 import type { AppMenuItem, SectionId } from '../shared/types/navigation';
 import { useToast } from '../shared/ui';
@@ -240,6 +240,19 @@ function renderUserGuideButton({ onShowSupport }: { onShowSupport: () => void })
 
 
 function SupportModal({ visible, onClose, display }: { visible: boolean; onClose: () => void; display: { fullName: string; productName: string } }) {
+  const [version, setVersion] = useState('');
+
+  useEffect(() => {
+    if (!visible) return;
+    let mounted = true;
+    void window.citichic?.getVersion().then((value) => {
+      if (mounted) setVersion(value || '');
+    }).catch(() => {
+      if (mounted) setVersion('');
+    });
+    return () => { mounted = false; };
+  }, [visible]);
+
   return (
     <Dialog.Root open={visible} onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
@@ -264,7 +277,7 @@ function SupportModal({ visible, onClose, display }: { visible: boolean; onClose
 
           <div className="support-modal-product">
             <strong>{display.productName}</strong>
-            <span>1.0.1 · 2026/07/23</span>
+            <span>版本 {version || '...'}</span>
           </div>
 
           <div className="support-qr-container">

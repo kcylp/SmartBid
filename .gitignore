@@ -208,6 +208,7 @@ celerybeat.pid
 .agents/skills/*/.env.local
 /.sync-user-manual-state.local.json
 .env
+.env.*
 .envrc
 .env_cf.secrets
 .env.secrets

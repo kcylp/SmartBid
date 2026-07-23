@@ -4,8 +4,8 @@
 
 A Windows 10/11 desktop application for AI-assisted bid document preparation, maintained by the Automation Technology Department of CITIC Heavy Industries Kaicheng Intelligent Equipment Co., Ltd. The developer identifier is `kcylp`.
 
-Current version: `V1.0.0`
-Release date: `2026-07-17`
+Current version: `V1.0.2`
+Release date: `2026-07-23`
 
 ## Capabilities
 
@@ -59,7 +59,7 @@ Build artifacts are written to `client/release/`.
 1. Update the version in `client/package.json`.
 2. Run build, test, branding, and private-configuration checks.
 3. Commit and push the source.
-4. Create and push a `v*` tag, such as `v1.0.1`.
+4. Create and push a `v*` tag, such as `vX.Y.Z`.
 5. GitHub Actions builds the Windows EXE/ZIP and uploads the update metadata to the Release.
 
 Do not commit API keys, user settings, tender documents, customer data, or internal documents.

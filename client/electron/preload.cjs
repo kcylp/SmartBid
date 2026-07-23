@@ -1,5 +1,32 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+let activeTechnicalPlanProjectId = '';
+
+async function resolveTechnicalPlanProjectId(projectId) {
+  const requestedProjectId = String(projectId || '').trim();
+  if (requestedProjectId) {
+    activeTechnicalPlanProjectId = requestedProjectId;
+    return requestedProjectId;
+  }
+  if (activeTechnicalPlanProjectId) return activeTechnicalPlanProjectId;
+
+  const projectList = await ipcRenderer.invoke('bid-writing:list-projects');
+  const resolvedProjectId = String(projectList?.active_project_id || projectList?.projects?.[0]?.id || '').trim();
+  if (!resolvedProjectId) throw new Error('缺少当前投标项目，无法读取技术方案');
+  activeTechnicalPlanProjectId = resolvedProjectId;
+  return resolvedProjectId;
+}
+
+async function invokeTechnicalPlan(channel, ...args) {
+  const projectId = await resolveTechnicalPlanProjectId();
+  return ipcRenderer.invoke(channel, projectId, ...args);
+}
+
+async function invokeTechnicalTask(channel, payload = {}) {
+  const projectId = await resolveTechnicalPlanProjectId();
+  return ipcRenderer.invoke(channel, { ...(payload || {}), project_id: projectId });
+}
+
 const bridge = {
   appName: '中信重工开诚智能投标专用',
   platform: process.platform,
@@ -113,37 +140,50 @@ const bridge = {
     },
   },
   technicalPlan: {
-    loadState: () => ipcRenderer.invoke('technical-plan:load-state'),
-    importTenderDocument: () => ipcRenderer.invoke('technical-plan:import-tender-document'),
-    importTenderAnnouncement: (announcement) => ipcRenderer.invoke('technical-plan:import-tender-announcement', announcement),
-    importOriginalPlanDocument: () => ipcRenderer.invoke('technical-plan:import-original-plan-document'),
-    checkBidSections: () => ipcRenderer.invoke('technical-plan:check-bid-sections'),
-    selectBidSection: (selectedSection) => ipcRenderer.invoke('technical-plan:select-bid-section', selectedSection),
-    readTenderMarkdown: () => ipcRenderer.invoke('technical-plan:read-tender-markdown'),
-    readTenderSourceMarkdown: (sourceId) => ipcRenderer.invoke('technical-plan:read-tender-source-markdown', sourceId),
-    readOriginalPlanMarkdown: () => ipcRenderer.invoke('technical-plan:read-original-plan-markdown'),
-    updateStep: (step) => ipcRenderer.invoke('technical-plan:update-step', step),
-    setWorkflowKind: (workflowKind) => ipcRenderer.invoke('technical-plan:set-workflow-kind', workflowKind),
-    switchWorkflowKind: (workflowKind) => ipcRenderer.invoke('technical-plan:switch-workflow-kind', workflowKind),
-    saveBidAnalysisConfig: (payload) => ipcRenderer.invoke('technical-plan:save-bid-analysis-config', payload),
-    saveOutlineConfig: (payload) => ipcRenderer.invoke('technical-plan:save-outline-config', payload),
-    saveOutline: (outlineData) => ipcRenderer.invoke('technical-plan:save-outline', outlineData),
-    saveGlobalFacts: (globalFacts) => ipcRenderer.invoke('technical-plan:save-global-facts', globalFacts),
-    saveContentGenerationOptions: (options) => ipcRenderer.invoke('technical-plan:save-content-generation-options', options),
-    saveChapterContent: (payload) => ipcRenderer.invoke('technical-plan:save-chapter-content', payload),
-    clear: () => ipcRenderer.invoke('technical-plan:clear'),
+    loadState: async (projectId) => {
+      const resolvedProjectId = await resolveTechnicalPlanProjectId(projectId);
+      return ipcRenderer.invoke('technical-plan:load-state', resolvedProjectId);
+    },
+    importTenderDocument: () => invokeTechnicalPlan('technical-plan:import-tender-document'),
+    importTenderAnnouncement: (announcement) => invokeTechnicalPlan('technical-plan:import-tender-announcement', announcement),
+    importOriginalPlanDocument: (originalPlanUsage) => invokeTechnicalPlan('technical-plan:import-original-plan-document', originalPlanUsage),
+    checkBidSections: () => invokeTechnicalPlan('technical-plan:check-bid-sections'),
+    selectBidSection: (selectedSection) => invokeTechnicalPlan('technical-plan:select-bid-section', selectedSection),
+    readTenderMarkdown: () => invokeTechnicalPlan('technical-plan:read-tender-markdown'),
+    readTenderSourceMarkdown: (sourceId) => invokeTechnicalPlan('technical-plan:read-tender-source-markdown', sourceId),
+    readOriginalPlanMarkdown: () => invokeTechnicalPlan('technical-plan:read-original-plan-markdown'),
+    updateStep: (step) => invokeTechnicalPlan('technical-plan:update-step', step),
+    setWorkflowKind: (workflowKind) => invokeTechnicalPlan('technical-plan:set-workflow-kind', workflowKind),
+    setOriginalPlanUsage: (originalPlanUsage) => invokeTechnicalPlan('technical-plan:set-original-plan-usage', originalPlanUsage),
+    switchWorkflowKind: (workflowKind) => invokeTechnicalPlan('technical-plan:switch-workflow-kind', workflowKind),
+    saveBidAnalysisConfig: (payload) => invokeTechnicalPlan('technical-plan:save-bid-analysis-config', payload),
+    saveOutlineConfig: (payload) => invokeTechnicalPlan('technical-plan:save-outline-config', payload),
+    saveOutline: (outlineData) => invokeTechnicalPlan('technical-plan:save-outline', outlineData),
+    saveGlobalFacts: (globalFacts) => invokeTechnicalPlan('technical-plan:save-global-facts', globalFacts),
+    saveContentGenerationOptions: (options) => invokeTechnicalPlan('technical-plan:save-content-generation-options', options),
+    saveChapterContent: (payload) => invokeTechnicalPlan('technical-plan:save-chapter-content', payload),
+    clear: () => invokeTechnicalPlan('technical-plan:clear'),
   },
   bidWriting: {
-    load: (kind) => ipcRenderer.invoke('bid-writing:load', kind),
-    uploadMaterials: (kind, role) => ipcRenderer.invoke('bid-writing:upload-materials', { kind, role }),
-    removeMaterial: (kind, materialId) => ipcRenderer.invoke('bid-writing:remove-material', { kind, materialId }),
-    setMaterialEnabled: (kind, materialId, enabled) => ipcRenderer.invoke('bid-writing:set-material-enabled', { kind, materialId, enabled }),
-    saveInstruction: (kind, instruction) => ipcRenderer.invoke('bid-writing:save-instruction', { kind, instruction }),
-    saveDraft: (kind, draft) => ipcRenderer.invoke('bid-writing:save-draft', { kind, draft }),
-    clearConversation: (kind) => ipcRenderer.invoke('bid-writing:clear-conversation', kind),
-    analyze: (kind) => ipcRenderer.invoke('bid-writing:analyze', kind),
-    chat: (kind, message) => ipcRenderer.invoke('bid-writing:chat', { kind, message }),
-    generate: (kind, request) => ipcRenderer.invoke('bid-writing:generate', { kind, request }),
+    listProjects: () => ipcRenderer.invoke('bid-writing:list-projects'),
+    createProject: (payload) => ipcRenderer.invoke('bid-writing:create-project', payload),
+    setActiveProject: async (projectId) => {
+      const result = await ipcRenderer.invoke('bid-writing:set-active-project', projectId);
+      activeTechnicalPlanProjectId = String(result?.active_project_id || projectId || '').trim();
+      return result;
+    },
+    load: (kind, projectId) => ipcRenderer.invoke('bid-writing:load', { kind, projectId }),
+    uploadMaterials: (kind, role, projectId) => ipcRenderer.invoke('bid-writing:upload-materials', { kind, role, projectId }),
+    removeMaterial: (kind, materialId, projectId) => ipcRenderer.invoke('bid-writing:remove-material', { kind, materialId, projectId }),
+    setMaterialEnabled: (kind, materialId, enabled, projectId) => ipcRenderer.invoke('bid-writing:set-material-enabled', { kind, materialId, enabled, projectId }),
+    saveInstruction: (kind, instruction, projectId) => ipcRenderer.invoke('bid-writing:save-instruction', { kind, instruction, projectId }),
+    saveDraft: (kind, draft, projectId) => ipcRenderer.invoke('bid-writing:save-draft', { kind, draft, projectId }),
+    clearConversation: (kind, projectId) => ipcRenderer.invoke('bid-writing:clear-conversation', { kind, projectId }),
+    analyze: (kind, projectId) => ipcRenderer.invoke('bid-writing:analyze', { kind, projectId }),
+    chat: (kind, message, projectId) => ipcRenderer.invoke('bid-writing:chat', { kind, message, projectId }),
+    generate: (kind, request, projectId) => ipcRenderer.invoke('bid-writing:generate', { kind, request, projectId }),
+    listExportHistory: (projectId, kind) => ipcRenderer.invoke('bid-writing:list-export-history', { projectId, kind }),
+    recordExport: (projectId, record) => ipcRenderer.invoke('bid-writing:record-export', { projectId, record }),
   },  tenderRadar: {
     fetchAll: () => ipcRenderer.invoke('tender-radar:fetch-all'),
     testConnection: (sourceId) => ipcRenderer.invoke('tender-radar:test-connection', sourceId),
@@ -231,16 +271,16 @@ const bridge = {
     delete: (templateId) => ipcRenderer.invoke('templates:delete', templateId),
   },
   tasks: {
-    startBidSectionExtraction: (payload) => ipcRenderer.invoke('tasks:start-bid-section-extraction', payload),
-    startBidAnalysis: (payload) => ipcRenderer.invoke('tasks:start-bid-analysis', payload),
-    startOutlineGeneration: (payload) => ipcRenderer.invoke('tasks:start-outline-generation', payload),
-    startGlobalFactsGeneration: (payload) => ipcRenderer.invoke('tasks:start-global-facts-generation', payload),
-    startContentGeneration: (payload) => ipcRenderer.invoke('tasks:start-content-generation', payload),
-    pauseContentGeneration: () => ipcRenderer.invoke('tasks:pause-content-generation'),
+    startBidSectionExtraction: (payload) => invokeTechnicalTask('tasks:start-bid-section-extraction', payload),
+    startBidAnalysis: (payload) => invokeTechnicalTask('tasks:start-bid-analysis', payload),
+    startOutlineGeneration: (payload) => invokeTechnicalTask('tasks:start-outline-generation', payload),
+    startGlobalFactsGeneration: (payload) => invokeTechnicalTask('tasks:start-global-facts-generation', payload),
+    startContentGeneration: (payload) => invokeTechnicalTask('tasks:start-content-generation', payload),
+    pauseContentGeneration: () => invokeTechnicalTask('tasks:pause-content-generation'),
     startRejectionItemsExtraction: (payload) => ipcRenderer.invoke('tasks:start-rejection-items-extraction', payload),
     startRejectionCheck: (payload) => ipcRenderer.invoke('tasks:start-rejection-check', payload),
     startDuplicateAnalysis: (payload) => ipcRenderer.invoke('tasks:start-duplicate-analysis', payload),
-    getActiveTasks: () => ipcRenderer.invoke('tasks:get-active'),
+    getActiveTasks: () => ipcRenderer.invoke('tasks:get-active', activeTechnicalPlanProjectId ? { project_id: activeTechnicalPlanProjectId } : undefined),
     onTaskEvent: (callback) => {
       ipcRenderer.send('tasks:subscribe');
       const listener = (_event, payload) => callback(payload);

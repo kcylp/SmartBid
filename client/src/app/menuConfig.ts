@@ -15,7 +15,7 @@ export const appMenuItems: AppMenuItem[] = [
       {
         id: 'existing-plan-expansion',
         label: '已有方案扩写',
-        description: '解决人写技术方案太薄的问题，上传写好的方案，进行优化和扩充，遵从原方案真实可落地，又能扩写出厚厚的标书',
+        description: '上传本项目已经写好的技术方案，在保留真实参数和承诺的前提下优化扩充；其他项目标书请作为历史参考资料上传。',
         icon: 'expand',
       },
       {

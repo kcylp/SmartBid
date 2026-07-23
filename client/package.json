@@ -1,6 +1,6 @@
 {
   "name": "citichic-bid-client",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "中信重工开诚智能投标专用桌面客户端",
   "author": "kcylp",
@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n vite,electron -c blue,magenta \"vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on http://127.0.0.1:5173 && cross-env ELECTRON_RENDERER_URL=http://127.0.0.1:5173 electron .\"",
     "verify:no-private-ai-config": "node scripts/verify-no-private-ai-config.cjs",
+    "verify:windows-release": "node scripts/verify-windows-release-assets.cjs",
     "prebuild": "npm run verify:no-private-ai-config && npm run verify:branding",
     "build": "tsc --noEmit && vite build --configLoader runner",
     "dist": "npm run generate-build-attestation && npm run build && npm run verify:no-private-ai-config && npm run verify:branding && electron-builder",

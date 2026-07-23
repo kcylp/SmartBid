@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isLibreOfficeRequiredMessage, MarkdownFullscreenViewer, MarkdownRenderer, useDocumentParseNotice, useToast } from '../../../shared/ui';
 import type { FileParserProvider } from '../../../shared/types';
-import type { TechnicalPlanOriginalPlanFile, TechnicalPlanState, TechnicalPlanTenderFile, TechnicalPlanTenderSourceFile, TechnicalPlanWorkflowKind } from '../types';
+import type { OriginalPlanUsage, TechnicalPlanOriginalPlanFile, TechnicalPlanState, TechnicalPlanTenderFile, TechnicalPlanTenderSourceFile, TechnicalPlanWorkflowKind } from '../types';
 
 type TechnicalPlanUploadBusy = 'tender' | 'originalPlan' | null;
 
@@ -34,9 +34,11 @@ interface DocumentAnalysisPageProps {
   tenderFiles: TechnicalPlanTenderSourceFile[];
   tenderMarkdown: string;
   originalPlanFile: TechnicalPlanOriginalPlanFile | null;
+  originalPlanUsage: OriginalPlanUsage;
   originalPlanMarkdown: string;
   onFileImported: (state: TechnicalPlanState, markdown: string) => void;
   onOriginalPlanImported: (state: TechnicalPlanState, markdown: string) => void;
+  onOriginalPlanUsageChanged: (state: TechnicalPlanState) => void;
 }
 
 function DocumentAnalysisPage({
@@ -45,15 +47,18 @@ function DocumentAnalysisPage({
   tenderFiles,
   tenderMarkdown,
   originalPlanFile,
+  originalPlanUsage,
   originalPlanMarkdown,
   onFileImported,
   onOriginalPlanImported,
+  onOriginalPlanUsageChanged,
 }: DocumentAnalysisPageProps) {
   const [configuredParserLabel, setConfiguredParserLabel] = useState(parserLabels.local);
   const [busy, setBusy] = useState<TechnicalPlanUploadBusy>(null);
   const [activeDocumentTab, setActiveDocumentTab] = useState('tender');
   const [tenderSourceMarkdowns, setTenderSourceMarkdowns] = useState<Record<string, string>>({});
   const [loadingTenderSourceId, setLoadingTenderSourceId] = useState('');
+  const [selectedOriginalPlanUsage, setSelectedOriginalPlanUsage] = useState<OriginalPlanUsage>(originalPlanUsage);
   const { showToast } = useToast();
   const { showDocumentParseNotice } = useDocumentParseNotice();
   const isExpansionWorkflow = workflowKind === 'existing-plan-expansion';
@@ -84,6 +89,10 @@ function DocumentAnalysisPage({
       mounted = false;
     };
   }, [showToast]);
+
+  useEffect(() => {
+    setSelectedOriginalPlanUsage(originalPlanUsage);
+  }, [originalPlanUsage]);
 
   useEffect(() => {
     if (isExpansionWorkflow) return;
@@ -164,10 +173,28 @@ function DocumentAnalysisPage({
     }
   };
 
+  const selectOriginalPlanUsage = async (usage: OriginalPlanUsage) => {
+    const previousUsage = selectedOriginalPlanUsage;
+    setSelectedOriginalPlanUsage(usage);
+    try {
+      const nextState = await window.citichic?.technicalPlan.setOriginalPlanUsage(usage);
+      if (nextState) onOriginalPlanUsageChanged(nextState);
+    } catch (error) {
+      setSelectedOriginalPlanUsage(previousUsage);
+      showToast(error instanceof Error ? error.message : '保存原方案来源关系失败', 'error');
+    }
+  };
+
   const importOriginalPlanDocument = async () => {
+    if (selectedOriginalPlanUsage !== 'same-project-draft') {
+      showToast(selectedOriginalPlanUsage === 'cross-project-reference'
+        ? '跨项目历史标书请在页面上方的标书编制工作台中按“历史参考”上传'
+        : '请先确认该原方案属于当前同一项目', 'info');
+      return;
+    }
     try {
       setBusy('originalPlan');
-      const result = await window.citichic?.technicalPlan.importOriginalPlanDocument();
+      const result = await window.citichic?.technicalPlan.importOriginalPlanDocument(selectedOriginalPlanUsage);
 
       if (!result?.success) {
         const message = result?.message || '未导入文件';
@@ -262,18 +289,25 @@ function DocumentAnalysisPage({
                 <strong>原方案</strong>
               </div>
               <div className="technical-document-upload-content">
+                <div className="original-plan-usage-selector" role="group" aria-label="原方案来源关系">
+                  <button type="button" className={selectedOriginalPlanUsage === 'same-project-draft' ? 'is-active' : ''} onClick={() => { void selectOriginalPlanUsage('same-project-draft'); }}>本项目已有草稿</button>
+                  <button type="button" className={selectedOriginalPlanUsage === 'cross-project-reference' ? 'is-active' : ''} onClick={() => { void selectOriginalPlanUsage('cross-project-reference'); }}>其他项目历史参考</button>
+                </div>
+                {selectedOriginalPlanUsage === 'cross-project-reference' && (
+                  <div className="technical-document-source-warning">历史标书只能复用结构、风格和通用方法。请在页面上方标书编制工作台中选择“历史参考”上传，系统不会把旧项目事实写入当前方案。</div>
+                )}
                 {originalPlanFile ? (
                   <DocumentFilePill file={originalPlanFile} />
                 ) : (
                   <div className="technical-document-empty-upload">
                     <strong>等待原方案</strong>
-                    <span>上传已经写好的技术方案，后续用于优化和扩充。</span>
+                    <span>仅上传当前同一项目已经写好的草稿；其他项目标书不得放入此入口。</span>
                   </div>
                 )}
               </div>
               <div className="technical-document-upload-actions">
-                <button type="button" className="primary-action" onClick={() => void importOriginalPlanDocument()} disabled={isBusy}>
-                  {busy === 'originalPlan' ? '解析中...' : originalPlanFile ? '替换' : '上传'}
+                <button type="button" className="primary-action" onClick={() => void importOriginalPlanDocument()} disabled={isBusy || selectedOriginalPlanUsage !== 'same-project-draft'}>
+                  {selectedOriginalPlanUsage === 'cross-project-reference' ? '转到历史参考上传' : busy === 'originalPlan' ? '解析中...' : originalPlanFile ? '替换' : '上传'}
                 </button>
               </div>
             </article>

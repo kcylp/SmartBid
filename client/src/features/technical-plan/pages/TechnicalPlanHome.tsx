@@ -13,11 +13,15 @@ import { trackPageView } from '../../../shared/analytics/analytics';
 import { aiClient } from '../../../shared/ai';
 import { FloatingToolbar, MarkdownFullscreenViewer, MarkdownRenderer, ToolbarArrowLeftIcon, ToolbarArrowRightIcon, ToolbarDocumentIcon, useConfirm, useToast } from '../../../shared/ui';
 import type { BackgroundTaskState, BidAnalysisTasks, ContentGenerationOptions, GlobalFactGroupState, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../types';
-import type { OutlineData, OutlineItem, WordExportProgressEvent } from '../../../shared/types';
+import type { OutlineData, OutlineItem, WordExportProgressEvent, WordExportResult } from '../../../shared/types';
 import type { ExportFormatConfig, ExportTemplateRecord } from '../../../shared/types/exportFormat';
 import { DEFAULT_EXPORT_FORMAT } from '../../../shared/types/exportFormat';
 import type { SectionId } from '../../../shared/types/navigation';
 import { buildExportFormatCssVars } from '../../../shared/utils/exportFormatCss';
+import { BUILT_IN_EXPORT_TEMPLATE_ID, resolveTechnicalExportFormat } from '../services/exportFormatSelection';
+import { buildTechnicalWordExportPayload, type TechnicalExportMaterial } from '../services/technicalWordExportPayload';
+import { isTechnicalPlanTaskEventForProject } from '../services/taskEventProject';
+import type { BidWritingExportRecord, BidWritingProjectList } from '../../bid-writing/types';
 
 interface TechnicalPlanHomeProps {
   workflowKind: TechnicalPlanWorkflowKind;
@@ -61,6 +65,7 @@ const resetState = {
   tenderFile: null,
   tenderFiles: [],
   originalPlanFile: null,
+  originalPlanUsage: 'unknown' as const,
   projectOverview: '',
   techRequirements: '',
   bidAnalysisMode: 'key' as const,
@@ -121,6 +126,33 @@ const initialExportProgress: ExportProgressState = {
   warnings: [],
   mermaidCount: 0,
 };
+
+interface TechnicalExportCoverFields {
+  documentTitle: string;
+  projectName: string;
+  tenderNumber: string;
+  bidder: string;
+  documentDate: string;
+  confidentiality: string;
+}
+
+function todayInputValue() {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return date.getFullYear() + '-' + month + '-' + day;
+}
+
+function formatExportHistoryTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false });
+}
+
+function formatExportHistorySize(value: number) {
+  if (!value) return '0 KB';
+  if (value < 1024 * 1024) return Math.max(1, Math.round(value / 1024)) + ' KB';
+  return (value / (1024 * 1024)).toFixed(1) + ' MB';
+}
 
 const MAX_UI_TASK_LOGS = 80;
 const requiredBidAnalysisTasks = getBidAnalysisTasks('key');
@@ -193,22 +225,23 @@ function updateOutlineItemContent(items: OutlineItem[], itemId: string, content:
 
 interface ExpansionWorkbenchProps {
   workflowKind: TechnicalPlanWorkflowKind;
+  tenderMarkdown: string;
   originalPlanMarkdown: string;
   userRequirements: string;
 }
 
-function ExpansionWorkbench({ originalPlanMarkdown, userRequirements }: ExpansionWorkbenchProps) {
+function ExpansionWorkbench({ workflowKind, tenderMarkdown, originalPlanMarkdown, userRequirements }: ExpansionWorkbenchProps) {
   const [mode, setMode] = useState<'full' | 'selective'>('full');
-  const [extraInput, setExtraInput] = useState('');
   const [expanding, setExpanding] = useState(false);
   const [result, setResult] = useState('');
   const { showToast } = useToast();
 
-  const sourceMarkdown = (originalPlanMarkdown || extraInput || '').trim();
+  const sourceMarkdown = originalPlanMarkdown.trim();
+  const currentTenderMarkdown = tenderMarkdown.trim();
 
   async function handleExpand() {
-    if (!sourceMarkdown) {
-      showToast('请先在 STEP 01 上传原方案，或在下方粘贴方案内容', 'info');
+    if (workflowKind !== 'existing-plan-expansion' || !sourceMarkdown) {
+      showToast('请先在 STEP 01 确认并上传本项目已有草稿', 'info');
       return;
     }
     try {
@@ -224,11 +257,11 @@ function ExpansionWorkbench({ originalPlanMarkdown, userRequirements }: Expansio
         messages: [
           {
             role: 'system',
-            content: '你是资深的技术方案编写专家，擅长在保持原有章节结构、技术路线和核心逻辑不变的前提下，对技术方案进行专业扩写：丰富技术细节、补充实施步骤、强化论证深度、提升表达规范性。只输出扩写后的完整 Markdown，不要输出任何解释、前言或总结。',
+            content: '你是资深的技术方案编写专家。输入原方案已由用户明确确认为本次同一项目的已有草稿；当前招标文件和当前项目已确认事实的优先级高于原方案。必须保留原方案中与当前项目一致的结构、技术路线和实质内容，发现冲突时按当前招标文件修正。当前资料未给出具体值时写“待补充”或“待确认”，不得猜测、模拟或从其他项目资料补齐。只输出扩写后的完整 Markdown，不要输出解释、前言或总结。',
           },
           {
             role: 'user',
-            content: `${modeInstruction}${requirementHint}\n\n请扩写以下技术方案：\n\n${sourceMarkdown.slice(0, 24000)}`,
+            content: `${modeInstruction}${requirementHint}\n\n当前招标文件（优先级最高）：\n${currentTenderMarkdown.slice(0, 16000) || "未读取到正文，请严格避免补造事实"}\n\n本项目已确认的原方案草稿：\n${sourceMarkdown.slice(0, 24000)}`,
           },
         ],
         temperature: 0.5,
@@ -264,15 +297,15 @@ function ExpansionWorkbench({ originalPlanMarkdown, userRequirements }: Expansio
       <div className="expansion-workbench-source">
         <div className="ai-evaluation-panel-head">
           <strong>原方案内容</strong>
-          <span>{originalPlanMarkdown ? `已从 STEP 01 读取（${originalPlanMarkdown.length} 字）` : '尚未上传原方案，可在下方粘贴'}</span>
+          <span>{originalPlanMarkdown ? `已从 STEP 01 读取本项目草稿（${originalPlanMarkdown.length} 字）` : '尚未确认并上传本项目草稿'}</span>
         </div>
         <textarea
           className="ai-evaluation-textarea"
-          value={originalPlanMarkdown ? '' : extraInput}
-          onChange={(event) => setExtraInput(event.target.value)}
-          placeholder={originalPlanMarkdown ? '已读取 STEP 01 上传的原方案，可直接开始扩写' : '若未在 STEP 01 上传原方案，可在此粘贴待扩写的方案内容'}
+          value=""
+          readOnly
+          placeholder={originalPlanMarkdown ? '已读取 STEP 01 上传并确认的本项目草稿，可直接开始扩写' : '请返回 STEP 01 确认并上传本项目已有草稿；跨项目资料请使用历史参考工作台'}
           rows={8}
-          disabled={Boolean(originalPlanMarkdown)}
+          disabled
         />
       </div>
 
@@ -312,32 +345,55 @@ function ExpansionWorkbench({ originalPlanMarkdown, userRequirements }: Expansio
 }
 
 function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }: TechnicalPlanHomeProps) {
-  const { hydrated, state, setState } = useTechnicalPlanWorkflow();
+  const { hydrated, projectId: activeTechnicalProjectId, state, setState } = useTechnicalPlanWorkflow();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
   const [tenderMarkdown, setTenderMarkdown] = useState('');
   const [originalPlanMarkdown, setOriginalPlanMarkdown] = useState('');
-  const [userRequirements, setUserRequirements] = useState(() => {
-    try {
-      return localStorage.getItem('citichic-technical-plan-requirements') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [userRequirements, setUserRequirements] = useState('');
+  const requirementsProjectRef = useRef('');
   useEffect(() => {
+    if (!activeTechnicalProjectId) {
+      requirementsProjectRef.current = '';
+      setUserRequirements('');
+      return;
+    }
     try {
-      localStorage.setItem('citichic-technical-plan-requirements', userRequirements);
+      const storageKey = 'citichic-technical-plan-requirements:' + activeTechnicalProjectId;
+      requirementsProjectRef.current = activeTechnicalProjectId;
+      setUserRequirements(localStorage.getItem(storageKey) || '');
+    } catch {
+      requirementsProjectRef.current = activeTechnicalProjectId;
+      setUserRequirements('');
+    }
+  }, [activeTechnicalProjectId]);
+  useEffect(() => {
+    if (!activeTechnicalProjectId || requirementsProjectRef.current !== activeTechnicalProjectId) return;
+    try {
+      localStorage.setItem('citichic-technical-plan-requirements:' + activeTechnicalProjectId, userRequirements);
     } catch {
       // localStorage 不可用时忽略
     }
-  }, [userRequirements]);
+  }, [activeTechnicalProjectId, userRequirements]);
   const [exportProgress, setExportProgress] = useState<ExportProgressState>(initialExportProgress);
   const [exportFormat, setExportFormat] = useState<ExportFormatConfig>(DEFAULT_EXPORT_FORMAT);
+  const [includeToc, setIncludeToc] = useState(true);
+  const [exportCoverFields, setExportCoverFields] = useState<TechnicalExportCoverFields>({
+    documentTitle: '技术投标文件',
+    projectName: '',
+    tenderNumber: '',
+    bidder: '中信重工开诚智能装备有限公司',
+    documentDate: todayInputValue(),
+    confidentiality: '',
+  });
+  const [activeExportProjectId, setActiveExportProjectId] = useState('');
+  const [activeExportProjectName, setActiveExportProjectName] = useState('');
+  const [technicalExportHistory, setTechnicalExportHistory] = useState<BidWritingExportRecord[]>([]);
   const [exportTemplateDialogOpen, setExportTemplateDialogOpen] = useState(false);
   const [exportTemplates, setExportTemplates] = useState<ExportTemplateRecord[]>([]);
   const [exportTemplatesLoading, setExportTemplatesLoading] = useState(false);
   const [exportTemplateSearch, setExportTemplateSearch] = useState('');
-  const [selectedExportTemplateId, setSelectedExportTemplateId] = useState('');
+  const [selectedExportTemplateId, setSelectedExportTemplateId] = useState(BUILT_IN_EXPORT_TEMPLATE_ID);
   const [sortLeaveDialogOpen, setSortLeaveDialogOpen] = useState(false);
   const [savingSortBeforeLeave, setSavingSortBeforeLeave] = useState(false);
   const [workflowSwitchRequest, setWorkflowSwitchRequest] = useState<WorkflowSwitchRequest | null>(null);
@@ -366,19 +422,23 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     if (!keyword) return exportTemplates;
     return exportTemplates.filter((template) => template.template_name.toLowerCase().includes(keyword));
   }, [exportTemplateSearch, exportTemplates]);
-  const selectedExportTemplate = filteredExportTemplates.find((template) => template.template_id === selectedExportTemplateId) || filteredExportTemplates[0] || null;
-  const exportTemplatePreviewStyle = useMemo(() => buildExportFormatCssVars(selectedExportTemplate?.config || exportFormat), [exportFormat, selectedExportTemplate]);
+  const selectedExportTemplate = exportTemplates.find((template) => template.template_id === selectedExportTemplateId) || null;
+  const selectedExportFormat = resolveTechnicalExportFormat(selectedExportTemplate?.config, exportFormat, DEFAULT_EXPORT_FORMAT);
+  const exportTemplatePreviewStyle = useMemo(() => buildExportFormatCssVars(selectedExportFormat), [selectedExportFormat]);
   const requiresOriginalPlan = workflowKind === 'existing-plan-expansion';
+  const hasConfirmedSameProjectPlan = Boolean(state.originalPlanFile && state.originalPlanUsage === 'same-project-draft');
   const isNextDisabled = activeIndex >= steps.length - 1
-    || (state.step === 'document-analysis' && (!state.tenderFile || (requiresOriginalPlan && !state.originalPlanFile)))
+    || (state.step === 'document-analysis' && (!state.tenderFile || (requiresOriginalPlan && !hasConfirmedSameProjectPlan)))
     || (state.step === 'bid-analysis' && !bidAnalysisReady)
     || (state.step === 'outline-generation' && !state.outlineData)
     || (state.step === 'global-facts' && !globalFactsReady);
   const nextTooltip = state.step === 'document-analysis' && !state.tenderFile
       ? '上传完招标文件后才能进入下一步'
-      : state.step === 'document-analysis' && requiresOriginalPlan && !state.originalPlanFile
-        ? '上传完原方案后才能进入下一步'
-        : state.step === 'bid-analysis' && isBidSectionExtractionRunning
+      : state.step === 'document-analysis' && requiresOriginalPlan && state.originalPlanUsage !== 'same-project-draft'
+        ? '请先确认原方案是本项目已有草稿；其他项目资料只能作为历史参考'
+        : state.step === 'document-analysis' && requiresOriginalPlan && !state.originalPlanFile
+          ? '上传完本项目已有草稿后才能进入下一步'
+          : state.step === 'bid-analysis' && isBidSectionExtractionRunning
           ? '多标段识别任务仍在运行，请等待当前任务结束'
           : state.step === 'bid-analysis' && state.bidSectionMode === 'multiple' && state.bidSectionExtractionStatus === 'error'
             ? '请重新识别标段或切回单标段'
@@ -607,6 +667,9 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     }
 
     const unsubscribe = window.citichic.tasks.onTaskEvent<typeof state>((event) => {
+      if (!isTechnicalPlanTaskEventForProject(event, activeTechnicalProjectId)) {
+        return;
+      }
       const taskType = (event.task as { type?: string } | undefined)?.type;
       const latestTask = trimTaskLogs(event.task as BackgroundTaskState | undefined);
       const technicalPlan = event.technicalPlanPatch || event.technicalPlan;
@@ -750,7 +813,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     });
 
     return unsubscribe;
-  }, [setState]);
+  }, [activeTechnicalProjectId, setState]);
 
   useEffect(() => {
     if (state.step !== 'document-analysis') {
@@ -776,7 +839,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
       setOriginalPlanMarkdown('');
       return;
     }
-    if (!state.originalPlanFile) {
+    if (!state.originalPlanFile || state.originalPlanUsage !== 'same-project-draft') {
       setOriginalPlanMarkdown('');
       return;
     }
@@ -789,7 +852,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     return () => {
       mounted = false;
     };
-  }, [requiresOriginalPlan, showToast, state.originalPlanFile, state.step]);
+  }, [requiresOriginalPlan, showToast, state.originalPlanFile, state.originalPlanUsage, state.step]);
 
   const loadExportTemplates = useCallback(async () => {
     setExportTemplatesLoading(true);
@@ -797,90 +860,242 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
       const templates = await window.citichic?.templates.list();
       const nextTemplates = templates || [];
       setExportTemplates(nextTemplates);
-      setSelectedExportTemplateId((prev) => nextTemplates.some((template) => template.template_id === prev) ? prev : nextTemplates[0]?.template_id || '');
+      setSelectedExportTemplateId((prev) => (
+        prev === BUILT_IN_EXPORT_TEMPLATE_ID || nextTemplates.some((template) => template.template_id === prev)
+          ? prev
+          : BUILT_IN_EXPORT_TEMPLATE_ID
+      ));
     } catch (error) {
       setExportTemplates([]);
-      setSelectedExportTemplateId('');
+      setSelectedExportTemplateId(BUILT_IN_EXPORT_TEMPLATE_ID);
       showToast(error instanceof Error ? error.message : '读取导出模板失败', 'error');
     } finally {
       setExportTemplatesLoading(false);
     }
   }, [showToast]);
 
-  const openExportTemplateDialog = async () => {
-    if (!state.outlineData?.outline?.length) {
-      showToast('请先生成目录', 'info');
+  const loadTechnicalExportProjectContext = useCallback(async () => {
+    const bridge = window.citichic?.bidWriting;
+    if (!bridge?.listProjects) {
+      setActiveExportProjectId('');
+      setActiveExportProjectName('');
+      setTechnicalExportHistory([]);
       return;
     }
 
-    setExportTemplateDialogOpen(true);
-    setExportTemplateSearch('');
-    await loadExportTemplates();
+    try {
+      const projectList = await bridge.listProjects() as BidWritingProjectList;
+      const activeProject = projectList.projects.find((project) => project.id === projectList.active_project_id)
+        || projectList.projects[0]
+        || null;
+      const projectId = activeProject?.id || '';
+      setActiveExportProjectId(projectId);
+      setActiveExportProjectName(activeProject?.name || '');
+      if (projectId && bridge.listExportHistory) {
+        const history = await bridge.listExportHistory(projectId, 'technical');
+        setTechnicalExportHistory(history || []);
+      } else {
+        setTechnicalExportHistory([]);
+      }
+      return activeProject;
+    } catch (error) {
+      setActiveExportProjectId('');
+      setActiveExportProjectName('');
+      setTechnicalExportHistory([]);
+      showToast(error instanceof Error ? error.message : '读取当前项目与导出历史失败', 'info');
+      return null;
+    }
+  }, [showToast]);
+
+  const collectTechnicalExportMaterials = async (sourceState: TechnicalPlanState): Promise<TechnicalExportMaterial[]> => {
+    const materials: TechnicalExportMaterial[] = [];
+    if (sourceState.tenderFile) {
+      const content = await window.citichic?.technicalPlan.readTenderMarkdown().catch(() => '') || '';
+      materials.push({ id: 'technical-tender', name: sourceState.tenderFile.fileName, role: 'tender', content });
+    }
+    if (sourceState.originalPlanFile && sourceState.originalPlanUsage === 'same-project-draft') {
+      const content = await window.citichic?.technicalPlan.readOriginalPlanMarkdown().catch(() => '') || '';
+      materials.push({ id: 'technical-current-draft', name: sourceState.originalPlanFile.fileName, role: 'current-project-source', content });
+    }
+    const referenceMaterials = await Promise.all((sourceState.referenceKnowledgeDocumentIds || []).map(async (documentId) => ({
+      id: documentId,
+      name: '知识库参考资料 ' + documentId,
+      role: 'reference-only',
+      content: await window.citichic?.knowledgeBase.readMarkdown(documentId).catch(() => '') || '',
+    })));
+    return materials.concat(referenceMaterials);
+  };
+
+  const openExportTemplateDialog = async () => {
+    const activeProject = await loadTechnicalExportProjectContext();
+    const projectId = activeProject?.id || '';
+    if (!projectId) return;
+
+    try {
+      const currentState = await window.citichic?.technicalPlan.loadState(projectId);
+      if (!currentState || currentState.projectId !== projectId) {
+        throw new Error('当前项目技术方案状态校验失败');
+      }
+      setState(currentState);
+      if (!currentState.outlineData?.outline?.length) {
+        showToast('请先为当前项目生成目录', 'info');
+        return;
+      }
+      const suggestedProjectName = currentState.outlineData.project_name || activeProject?.name || '';
+      setExportCoverFields((previous) => ({ ...previous, projectName: suggestedProjectName || previous.projectName }));
+      setExportTemplateDialogOpen(true);
+      setExportTemplateSearch('');
+      await loadExportTemplates();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '读取当前项目技术方案失败', 'error');
+    }
   };
 
   const runExportWord = async (latestExportFormat: ExportFormatConfig) => {
-    if (!state.outlineData?.outline?.length) {
-      showToast('请先生成目录', 'info');
+    if (!exportCoverFields.documentTitle.trim() || !exportCoverFields.projectName.trim() || !exportCoverFields.bidder.trim()) {
+      showToast('请完整填写文档名称、项目名称和投标人', 'info');
       return;
     }
 
-    const requestId = `export-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const mermaidCount = countOutlineMermaidDiagrams(state.outlineData.outline);
+    const activeProject = await loadTechnicalExportProjectContext();
+    const exportProjectId = activeProject?.id || '';
+    if (!exportProjectId) {
+      showToast('当前投标项目未加载，无法导出技术方案', 'error');
+      return;
+    }
+
+    let exportState: TechnicalPlanState;
+    try {
+      const currentState = await window.citichic?.technicalPlan.loadState(exportProjectId);
+      if (!currentState || currentState.projectId !== exportProjectId) throw new Error('当前项目技术方案状态校验失败');
+      exportState = currentState;
+      setState(currentState);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '读取当前项目技术方案失败', 'error');
+      return;
+    }
+    if (!exportState.outlineData?.outline?.length) {
+      showToast('请先为当前项目生成目录', 'info');
+      return;
+    }
+
+    const requestId = 'technical-export-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    const mermaidCount = countOutlineMermaidDiagrams(exportState.outlineData.outline);
     let unsubscribe: (() => void) | undefined;
 
     try {
+      const materials = await collectTechnicalExportMaterials(exportState);
+      const basePayload = buildTechnicalWordExportPayload({
+        requestId,
+        projectId: exportProjectId,
+        projectName: exportCoverFields.projectName,
+        documentTitle: exportCoverFields.documentTitle,
+        tenderNumber: exportCoverFields.tenderNumber,
+        bidder: exportCoverFields.bidder,
+        documentDate: exportCoverFields.documentDate,
+        confidentiality: exportCoverFields.confidentiality,
+        includeToc,
+        outline: exportState.outlineData.outline,
+        exportFormat: latestExportFormat,
+        materials,
+      });
       setExportProgress({
         open: true,
         running: true,
         progress: 2,
         message: mermaidCount
-          ? `检测到 ${mermaidCount} 张 Mermaid 图，导出时会转换为 Word 图片，可能需要稍等。`
+          ? '检测到 ' + mermaidCount + ' 张 Mermaid 图，导出时会转换为 Word 图片，可能需要稍等。'
           : '正在准备导出 Word。',
         warnings: [],
         mermaidCount,
       });
 
       unsubscribe = window.citichic?.export.onWordExportProgress((event: WordExportProgressEvent) => {
-        if (event.requestId && event.requestId !== requestId) {
-          return;
-        }
-
-        setExportProgress((prev) => ({
-          ...prev,
+        if (event.requestId && event.requestId !== requestId) return;
+        setExportProgress((previous) => ({
+          ...previous,
           open: true,
           running: event.phase === 'running',
           progress: event.progress,
           message: event.message,
-          warnings: event.warnings || prev.warnings,
+          warnings: event.warnings || previous.warnings,
           error: event.phase === 'error' ? event.message : undefined,
         }));
       });
 
-      const result = await window.citichic?.export.exportWord({
-        requestId,
-        project_name: state.outlineData.project_name,
-        outline: state.outlineData.outline,
-        export_format: latestExportFormat,
-      });
+      let result = await window.citichic?.export.exportWord(basePayload) as WordExportResult | undefined;
+      if (result?.blocked && result.preflight?.findings.length) {
+        const findingSummary = result.preflight.findings.slice(0, 5)
+          .map((finding) => (finding.material_name || '历史参考资料') + '：' + finding.value)
+          .join('；');
+        setExportProgress((previous) => ({
+          ...previous,
+          running: false,
+          progress: 0,
+          message: result?.message || '导出前检查发现疑似历史项目事实。',
+        }));
+        const approved = await confirm({
+          message: '发现疑似沿用历史项目事实：' + findingSummary + (result.preflight.findings.length > 5 ? ' 等' : '') + '。请逐项核对；确认这些内容适用于当前项目后，才能继续导出。',
+          tone: 'danger',
+          confirmLabel: '已核对，继续导出',
+        });
+        if (!approved) {
+          setExportProgress(initialExportProgress);
+          showToast('已停止导出，请修正疑似历史项目内容后重试', 'info');
+          return;
+        }
+        setExportProgress((previous) => ({
+          ...previous,
+          running: true,
+          progress: 2,
+          message: '已记录人工确认，正在生成 Word 文档。',
+        }));
+        result = await window.citichic?.export.exportWord({ ...basePayload, preflight_override: true }) as WordExportResult | undefined;
+      }
+
       if (result?.canceled) {
         setExportProgress(initialExportProgress);
         showToast('已取消导出', 'info');
         return;
       }
-      setExportProgress((prev) => ({
-        ...prev,
+      if (!result?.success || !result.path) {
+        throw new Error(result?.message || '导出 Word 失败');
+      }
+
+      setExportProgress((previous) => ({
+        ...previous,
         open: true,
         running: false,
         progress: 100,
         message: result?.message || 'Word 已导出，请打开文档核对图片、表格和版式。',
-        warnings: result?.warnings || prev.warnings,
-        filePath: result?.path,
+        warnings: result?.warnings || previous.warnings,
+        filePath: result.path,
       }));
-      showToast(result?.message || 'Word 已导出', result?.warnings?.length ? 'info' : 'success');
+      showToast(result.message || 'Word 已导出', result.warnings?.length ? 'info' : 'success');
+
+      const bridge = window.citichic?.bidWriting;
+      if (bridge?.recordExport) {
+        try {
+          await bridge.recordExport(exportProjectId, {
+            kind: 'technical',
+            file_name: result.file_name || result.path.split(/[\/]/).pop() || '技术方案.docx',
+            path: result.path,
+            template_name: result.template_name || selectedExportTemplate?.template_name || DEFAULT_EXPORT_FORMAT.template_name,
+            sha256: result.sha256 || '',
+            size_bytes: result.size_bytes || 0,
+            preflight: result.preflight || null,
+            exported_at: result.exported_at || new Date().toISOString(),
+          });
+          const history = await bridge.listExportHistory(exportProjectId, 'technical');
+          setTechnicalExportHistory(history || []);
+        } catch (historyError) {
+          showToast(historyError instanceof Error ? historyError.message : 'Word 已导出，但写入导出历史失败', 'info');
+        }
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : '导出 Word 失败';
-      setExportProgress((prev) => ({
-        ...prev,
+      setExportProgress((previous) => ({
+        ...previous,
         open: true,
         running: false,
         progress: 100,
@@ -905,13 +1120,16 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
   };
 
   const confirmExportTemplate = async () => {
-    if (!selectedExportTemplate) {
-      showToast('请先选择导出模板', 'info');
+    if (!exportCoverFields.documentTitle.trim() || !exportCoverFields.projectName.trim() || !exportCoverFields.bidder.trim()) {
+      showToast('请完整填写文档名称、项目名称和投标人', 'info');
       return;
     }
-
+    if (!activeExportProjectId) {
+      showToast('当前项目尚未加载，请关闭后重新打开导出窗口', 'error');
+      return;
+    }
     setExportTemplateDialogOpen(false);
-    await runExportWord(selectedExportTemplate.config);
+    await runExportWord(selectedExportFormat);
   };
 
   const createExportTemplate = () => {
@@ -960,7 +1178,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
 
     try {
       const result = await window.citichic?.technicalPlan.clear();
-      setState(result?.state || { ...resetState, workflowKind });
+      setState(result?.state || { ...resetState, projectId: activeTechnicalProjectId || state.projectId, workflowKind });
       setTenderMarkdown('');
       setOriginalPlanMarkdown('');
       showToast(result?.message || '技术方案已重置', 'success');
@@ -1068,6 +1286,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
           tenderFiles={state.tenderFiles || []}
           tenderMarkdown={tenderMarkdown}
           originalPlanFile={state.originalPlanFile}
+          originalPlanUsage={state.originalPlanUsage}
           originalPlanMarkdown={originalPlanMarkdown}
           onFileImported={(nextState, markdown) => {
             setState((prev) => ({ ...prev, ...nextState }));
@@ -1076,6 +1295,10 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
           onOriginalPlanImported={(nextState, markdown) => {
             setState((prev) => ({ ...prev, ...nextState }));
             setOriginalPlanMarkdown(markdown);
+          }}
+          onOriginalPlanUsageChanged={(nextState) => {
+            setState((prev) => ({ ...prev, ...nextState }));
+            if (nextState.originalPlanUsage !== 'same-project-draft') setOriginalPlanMarkdown('');
           }}
         />
       )}
@@ -1162,6 +1385,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
       {state.step === 'expand' && (
         <ExpansionWorkbench
           workflowKind={workflowKind}
+          tenderMarkdown={tenderMarkdown}
           originalPlanMarkdown={originalPlanMarkdown}
           userRequirements={userRequirements}
         />
@@ -1223,8 +1447,8 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
             <div className="export-template-select-head">
               <div>
                 <span className="section-kicker">Word 导出</span>
-                <Dialog.Title>选择导出模板</Dialog.Title>
-                <Dialog.Description>选择一个已保存模板后继续导出。模板样式应用范围保持现有导出逻辑。</Dialog.Description>
+                <Dialog.Title>选择 Word 版式</Dialog.Title>
+                <Dialog.Description>可直接使用内置标准格式，也可选择已保存的自定义模板。</Dialog.Description>
               </div>
               <Dialog.Close className="detail-help-close" type="button" aria-label="关闭模板选择" disabled={isExporting}>×</Dialog.Close>
             </div>
@@ -1239,13 +1463,23 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
                   placeholder="搜索模板名称"
                 />
                 <div className="export-template-select-list">
+                  {!exportTemplatesLoading ? (
+                    <button
+                      type="button"
+                      className={`export-template-select-row${selectedExportTemplateId === BUILT_IN_EXPORT_TEMPLATE_ID ? ' is-active' : ''}`}
+                      onClick={() => setSelectedExportTemplateId(BUILT_IN_EXPORT_TEMPLATE_ID)}
+                    >
+                      <strong>内置标准格式</strong>
+                      <span>无需新建模板，可直接导出正式 Word 文档</span>
+                    </button>
+                  ) : null}
                   {exportTemplatesLoading ? (
                     <div className="export-template-select-empty"><strong>正在读取模板</strong><span>请稍候...</span></div>
                   ) : null}
                   {!exportTemplatesLoading && filteredExportTemplates.length === 0 ? (
                     <div className="export-template-select-empty">
-                      <strong>{exportTemplates.length ? '没有匹配模板' : '暂无可用模板'}</strong>
-                      <span>{exportTemplates.length ? '请换个关键词搜索，或新建一个模板。' : '请先新建并保存模板，保存后再返回导出。'}</span>
+                      <strong>{exportTemplates.length ? '没有匹配的自定义模板' : '暂无自定义模板'}</strong>
+                      <span>{exportTemplates.length ? '请更换关键词，或直接使用内置标准格式。' : '内置标准格式可直接导出，也可以按需新建模板。'}</span>
                       <button type="button" className="secondary-action" onClick={createExportTemplate} disabled={isExporting}>新建模板</button>
                     </div>
                   ) : null}
@@ -1266,27 +1500,69 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
               </section>
 
               <section className="export-template-select-preview" aria-label="模板预览">
-                {selectedExportTemplate ? (
-                  <>
-                    <div className="export-template-select-preview-head">
-                      <span className="section-kicker">预览</span>
-                      <strong>{selectedExportTemplate.template_name}</strong>
-                    </div>
-                    <TemplatePreview config={selectedExportTemplate.config} previewStyle={exportTemplatePreviewStyle} />
-                  </>
-                ) : (
-                  <div className="export-template-select-preview-empty">
-                    <strong>暂无模板预览</strong>
-                    <span>选择模板后会在这里显示预览。</span>
-                  </div>
-                )}
+                <div className="export-template-select-preview-head">
+                  <span className="section-kicker">预览</span>
+                  <strong>{selectedExportTemplate?.template_name || '内置标准格式'}</strong>
+                </div>
+                <TemplatePreview config={selectedExportFormat} previewStyle={exportTemplatePreviewStyle} />
               </section>
             </div>
+
+            <section className="technical-export-settings" aria-label="Word 文档设置">
+              <header className="technical-export-settings-head">
+                <div>
+                  <span className="section-kicker">正式文档</span>
+                  <strong>封面与目录</strong>
+                </div>
+                <span>当前项目：{activeExportProjectName || exportCoverFields.projectName || '未加载'}</span>
+              </header>
+              <div className="technical-export-settings-grid">
+                <label>
+                  <span>文档名称</span>
+                  <input value={exportCoverFields.documentTitle} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, documentTitle: event.target.value }))} disabled={isExporting} />
+                </label>
+                <label>
+                  <span>项目名称</span>
+                  <input value={exportCoverFields.projectName} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, projectName: event.target.value }))} disabled={isExporting} />
+                </label>
+                <label>
+                  <span>招标编号</span>
+                  <input value={exportCoverFields.tenderNumber} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, tenderNumber: event.target.value }))} placeholder="可选" disabled={isExporting} />
+                </label>
+                <label>
+                  <span>投标人</span>
+                  <input value={exportCoverFields.bidder} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, bidder: event.target.value }))} disabled={isExporting} />
+                </label>
+                <label>
+                  <span>编制日期</span>
+                  <input type="date" value={exportCoverFields.documentDate} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, documentDate: event.target.value }))} disabled={isExporting} />
+                </label>
+                <label>
+                  <span>密级</span>
+                  <input value={exportCoverFields.confidentiality} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, confidentiality: event.target.value }))} placeholder="可选，例如：内部资料" disabled={isExporting} />
+                </label>
+                <label className="technical-export-toc-option">
+                  <input type="checkbox" checked={includeToc} onChange={(event) => setIncludeToc(event.target.checked)} disabled={isExporting} />
+                  <span>生成可更新的 Word 目录页</span>
+                </label>
+              </div>
+              {technicalExportHistory.length ? (
+                <div className="technical-export-history">
+                  <strong>当前项目最近导出</strong>
+                  {technicalExportHistory.slice(0, 3).map((record) => (
+                    <div key={record.id} className="technical-export-history-row">
+                      <span title={record.path}>{record.file_name}</span>
+                      <small>{formatExportHistoryTime(record.exported_at)} · {formatExportHistorySize(record.size_bytes)} · {record.preflight ? '已完成安全检查' : '无预检记录'}{record.sha256 ? ' · SHA-256 ' + record.sha256.slice(0, 12) : ''}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
 
             <div className="content-regenerate-actions export-template-select-actions">
               <button type="button" className="secondary-action" onClick={createExportTemplate} disabled={isExporting}>新建模板</button>
               <Dialog.Close className="secondary-action" type="button" disabled={isExporting}>取消</Dialog.Close>
-              <button type="button" className="primary-action" onClick={() => { void confirmExportTemplate(); }} disabled={exportTemplatesLoading || !selectedExportTemplate || isExporting}>继续导出</button>
+              <button type="button" className="primary-action" onClick={() => { void confirmExportTemplate(); }} disabled={exportTemplatesLoading || isExporting}>继续导出</button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

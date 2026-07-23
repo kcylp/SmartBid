@@ -1,18 +1,19 @@
 import type { AiHttpErrorPayload, ChatCompletionRequest, JsonCompletionRequest } from './ai';
 import type { DuplicateCheckWorkspaceState, FileSelectionResult } from './bid';
-import type { BidWritingActionResult, BidWritingKind, BidWritingMaterialRole, BidWritingWorkspaceState } from '../../features/bid-writing/types';
+import type { BidWritingActionResult, BidWritingExportRecord, BidWritingKind, BidWritingMaterialRole, BidWritingProject, BidWritingProjectList, BidWritingWorkspaceState } from '../../features/bid-writing/types';
 import type { ClientConfig, ConfigSaveResult, ImageModelTestResult, ModelListResult, UpdateChannel } from './config';
 import type { KnowledgeAnalysisSnapshot, KnowledgeBaseEvent, KnowledgeBaseIndex, KnowledgeBaseIndexMutationResult, KnowledgeBaseMigrationResult, KnowledgeBaseMigrationStatus, KnowledgeBaseMutationResult, KnowledgeBaseRetryDocumentResult, KnowledgeBaseStartMatchingResult, KnowledgeBaseUploadResult, KnowledgeDocument, KnowledgeFolder, KnowledgeItem } from '../../features/knowledge-base/types';
 import type { RejectionCheckWorkspaceState, RejectionDocumentRole } from '../../features/rejection-check/types';
 import type { LibraryImage, LibraryImageCategory, ImageLibraryListFilter, ImageLibraryImportResult, ImageLibraryUpdatePatch } from '../../features/image-knowledge-base/types';
 import type { AiEvaluationResult, AiEvaluationPickResult, AiEvaluationRequest } from '../../features/ai-evaluation/types';
 import type { PlatformBrandConfig, PlatformCompany, PlatformCreateCompanyPayload, PlatformCreateUserPayload, PlatformDepartment, PlatformEntitlement, PlatformEntitlementCheck, PlatformEntitlementRecord, PlatformSession, PlatformUser } from '../../features/platform/types';
-import type { BidAnalysisMode, BidAnalysisTaskState, BidSectionMode, ContentGenerationOptions, ContentGenerationPlanState, ContentGenerationRuntimeState, ContentGenerationSectionState, DetectedBidSection, GlobalFactGroupState, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../../features/technical-plan/types';
+import type { BidAnalysisMode, BidAnalysisTaskState, BidSectionMode, ContentGenerationOptions, ContentGenerationPlanState, ContentGenerationRuntimeState, ContentGenerationSectionState, DetectedBidSection, GlobalFactGroupState, OriginalPlanUsage, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../../features/technical-plan/types';
 import type { ExportFormatConfig, ExportTemplateRecord } from './exportFormat';
 import type { OutlineData, OutlineExpansionMode } from './outline';
 import type { TenderAnnouncement, TenderAnnouncementTransferPayload, TenderRadarConnectionResult, TenderRadarFetchLog, TenderRadarFetchResult, TenderRadarKeyword, TenderRadarMutationResult, TenderRadarQueryFilters, TenderRadarQueryResult, TenderRadarSource, TenderRadarStatus, TenderRadarStatusEvent } from '../../features/bid-opportunity/types';
 
 export interface TaskEvent<TState = unknown, TRejectionCheckState = unknown, TDuplicateCheckState = unknown> {
+  project_id?: string;
   task: unknown;
   technicalPlan?: TState;
   technicalPlanPatch?: Partial<TechnicalPlanState>;
@@ -33,12 +34,34 @@ export interface WordExportProgressEvent {
   warnings?: string[];
 }
 
+export interface ExportPreflightFinding {
+  type: string;
+  value: string;
+  material_id: string;
+  material_name: string;
+}
+
+export interface ExportPreflightResult {
+  findings: ExportPreflightFinding[];
+  blocking: boolean;
+  overridden?: boolean;
+}
+
 export interface WordExportResult {
   success: boolean;
   canceled?: boolean;
+  blocked?: boolean;
   path?: string;
+  file_name?: string;
   message?: string;
   warnings?: string[];
+  sha256?: string;
+  size_bytes?: number;
+  exported_at?: string;
+  project_id?: string;
+  document_kind?: BidWritingKind;
+  template_name?: string;
+  preflight?: ExportPreflightResult;
 }
 
 export interface RequiredOnlineServiceStatus {
@@ -486,7 +509,7 @@ export interface CitichicBridge {
     onEvent: (callback: (event: KnowledgeBaseEvent) => void) => () => void;
   };
   technicalPlan: {
-    loadState: () => Promise<TechnicalPlanState>;
+    loadState: (projectId?: string) => Promise<TechnicalPlanState>;
     importTenderDocument: () => Promise<{
       success: boolean;
       message?: string;
@@ -501,7 +524,7 @@ export interface CitichicBridge {
       state?: TechnicalPlanState;
       markdown?: string;
     }>;
-    importOriginalPlanDocument: () => Promise<{
+    importOriginalPlanDocument: (originalPlanUsage: OriginalPlanUsage) => Promise<{
       success: boolean;
       message?: string;
       state?: TechnicalPlanState;
@@ -514,6 +537,7 @@ export interface CitichicBridge {
     readOriginalPlanMarkdown: () => Promise<string>;
     updateStep: (step: TechnicalPlanStep) => Promise<TechnicalPlanState>;
     setWorkflowKind: (workflowKind: TechnicalPlanWorkflowKind) => Promise<TechnicalPlanState>;
+    setOriginalPlanUsage: (originalPlanUsage: OriginalPlanUsage) => Promise<TechnicalPlanState>;
     switchWorkflowKind: (workflowKind: TechnicalPlanWorkflowKind) => Promise<TechnicalPlanState>;
     saveBidAnalysisConfig: (payload: { mode: BidAnalysisMode; selectedTaskIds: string[]; bidSectionMode?: BidSectionMode }) => Promise<TechnicalPlanState>;
     saveOutlineConfig: (payload: { referenceKnowledgeDocumentIds: string[]; outlineExpansionMode?: OutlineExpansionMode }) => Promise<TechnicalPlanState>;
@@ -524,16 +548,21 @@ export interface CitichicBridge {
     clear: () => Promise<{ success: boolean; message?: string; state: TechnicalPlanState }>;
   };
   bidWriting: {
-    load: (kind: BidWritingKind) => Promise<BidWritingWorkspaceState>;
-    uploadMaterials: (kind: BidWritingKind, role: BidWritingMaterialRole) => Promise<BidWritingActionResult>;
-    removeMaterial: (kind: BidWritingKind, materialId: string) => Promise<BidWritingWorkspaceState>;
-    setMaterialEnabled: (kind: BidWritingKind, materialId: string, enabled: boolean) => Promise<BidWritingWorkspaceState>;
-    saveInstruction: (kind: BidWritingKind, instruction: string) => Promise<BidWritingWorkspaceState>;
-    saveDraft: (kind: BidWritingKind, draft: string) => Promise<BidWritingWorkspaceState>;
-    clearConversation: (kind: BidWritingKind) => Promise<BidWritingWorkspaceState>;
-    analyze: (kind: BidWritingKind) => Promise<BidWritingActionResult>;
-    chat: (kind: BidWritingKind, message: string) => Promise<BidWritingActionResult>;
-    generate: (kind: BidWritingKind, request: string) => Promise<BidWritingActionResult>;
+    listProjects: () => Promise<BidWritingProjectList>;
+    createProject: (payload: { name: string }) => Promise<BidWritingProject>;
+    setActiveProject: (projectId: string) => Promise<BidWritingProjectList>;
+    load: (kind: BidWritingKind, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    uploadMaterials: (kind: BidWritingKind, role: BidWritingMaterialRole, projectId?: string) => Promise<BidWritingActionResult>;
+    removeMaterial: (kind: BidWritingKind, materialId: string, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    setMaterialEnabled: (kind: BidWritingKind, materialId: string, enabled: boolean, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    saveInstruction: (kind: BidWritingKind, instruction: string, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    saveDraft: (kind: BidWritingKind, draft: string, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    clearConversation: (kind: BidWritingKind, projectId?: string) => Promise<BidWritingWorkspaceState>;
+    analyze: (kind: BidWritingKind, projectId?: string) => Promise<BidWritingActionResult>;
+    chat: (kind: BidWritingKind, message: string, projectId?: string) => Promise<BidWritingActionResult>;
+    generate: (kind: BidWritingKind, request: string, projectId?: string) => Promise<BidWritingActionResult>;
+    listExportHistory: (projectId: string, kind?: BidWritingKind) => Promise<BidWritingExportRecord[]>;
+    recordExport: (projectId: string, record: Omit<BidWritingExportRecord, 'id'> & { id?: string }) => Promise<BidWritingExportRecord>;
   };  tenderRadar: {
     fetchAll: () => Promise<TenderRadarFetchResult>;
     testConnection: (sourceId: string) => Promise<TenderRadarConnectionResult>;

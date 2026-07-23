@@ -138,11 +138,11 @@ async function getUpdateDownloadUrl() {
   return GITHUB_RELEASE_DOWNLOAD_URL;
 }
 
-function configureAutoUpdater() {
-  if (!autoUpdaterInstance) {
+function configureAutoUpdater(updater = autoUpdaterInstance) {
+  if (!updater) {
     return;
   }
-  autoUpdaterInstance.setFeedURL(GITHUB_PROVIDER_OPTIONS);
+  updater.setFeedURL(GITHUB_PROVIDER_OPTIONS);
 }
 
 function formatErrorMessage(error) {
@@ -328,19 +328,22 @@ async function runMacDmgUpdateCheck(options, release, channel) {
 async function runUpdateCheck(options = {}) {
   const { app, mainWindow, onProgress, onDownloaded, onError } = options;
   const channel = getUpdateChannel(options.configStore);
-  const release = await fetchLatestRelease(channel);
-  if (!release.version || compareVersions(release.version, app.getVersion()) <= 0) {
-    return { enabled: true, updateAvailable: false, channel };
-  }
   if (process.platform === 'darwin') {
+    const release = await fetchLatestRelease(channel);
+    if (!release.version || compareVersions(release.version, app.getVersion()) <= 0) {
+      return { enabled: true, updateAvailable: false, channel };
+    }
     return runMacDmgUpdateCheck(options, release, channel);
   }
-  configureAutoUpdater(channel);
-  if (!autoUpdaterInstance) {
+
+  const updater = options.autoUpdater || autoUpdaterInstance;
+  configureAutoUpdater(updater);
+  if (!updater) {
     return { enabled: true, updateAvailable: false, failed: true, message: '自动更新未初始化', channel };
   }
 
-  let downloadedVersion = release.version;
+  let availableVersion = '';
+  let downloadedVersion = '';
   let downloadedNotified = false;
   let errorNotified = false;
   const notifyError = (message) => {
@@ -358,7 +361,7 @@ async function runUpdateCheck(options = {}) {
   };
 
   const handleDownloaded = (info) => {
-    downloadedVersion = info?.version || release.version;
+    downloadedVersion = info?.version || availableVersion;
     downloadedUpdateVersion = downloadedVersion;
     downloadedUpdateChannel = channel;
     downloadedNotified = true;
@@ -371,17 +374,19 @@ async function runUpdateCheck(options = {}) {
     notifyError(formatErrorMessage(error));
   };
 
-  autoUpdaterInstance.on('download-progress', handleProgress);
-  autoUpdaterInstance.on('update-downloaded', handleDownloaded);
-  autoUpdaterInstance.on('error', handleError);
+  updater.on('download-progress', handleProgress);
+  updater.on('update-downloaded', handleDownloaded);
+  updater.on('error', handleError);
 
   try {
-    const result = await autoUpdaterInstance.checkForUpdates();
-    if (!result) {
-      throw new Error('未找到可下载的更新包');
+    const result = await updater.checkForUpdates();
+    availableVersion = result?.updateInfo?.version || '';
+    if (!availableVersion || compareVersions(availableVersion, app.getVersion()) <= 0) {
+      return { enabled: true, updateAvailable: false, channel };
     }
 
-    await autoUpdaterInstance.downloadUpdate();
+    downloadedVersion = availableVersion;
+    await updater.downloadUpdate();
     downloadedUpdateVersion = downloadedVersion;
     downloadedUpdateChannel = channel;
     setProgressBar(mainWindow, -1);
@@ -392,22 +397,28 @@ async function runUpdateCheck(options = {}) {
   } catch (error) {
     const message = formatErrorMessage(error);
     notifyError(message);
-    return { enabled: true, updateAvailable: true, version: release.version, failed: true, message, channel };
+    return {
+      enabled: true,
+      updateAvailable: Boolean(availableVersion),
+      ...(availableVersion ? { version: availableVersion } : {}),
+      failed: true,
+      message,
+      channel,
+    };
   } finally {
-    autoUpdaterInstance.removeListener('download-progress', handleProgress);
-    autoUpdaterInstance.removeListener('update-downloaded', handleDownloaded);
-    autoUpdaterInstance.removeListener('error', handleError);
+    updater.removeListener('download-progress', handleProgress);
+    updater.removeListener('update-downloaded', handleDownloaded);
+    updater.removeListener('error', handleError);
     setProgressBar(mainWindow, -1);
   }
 }
-
 async function checkAndDownloadUpdate(options = {}) {
   const { app } = options;
   const channel = getUpdateChannel(options.configStore);
   if (!app?.isPackaged) {
     return getDisabledResult();
   }
-  if (process.platform !== 'darwin' && !autoUpdaterInstance) {
+  if (process.platform !== 'darwin' && !(options.autoUpdater || autoUpdaterInstance)) {
     return { enabled: true, updateAvailable: false, failed: true, message: '自动更新未初始化', channel };
   }
   if (downloadedUpdateVersion && downloadedUpdateChannel === channel) {

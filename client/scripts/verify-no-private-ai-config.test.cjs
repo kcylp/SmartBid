@@ -42,3 +42,21 @@ test('blocks literal secrets and local CC Switch references', (t) => {
   assert.ok(findings.some((item) => item.rule === 'cc-switch-local-data'));
   assert.ok(findings.every((item) => !item.preview.includes('1234567890')));
 });
+
+test('blocks common environment file names even when empty', (t) => {
+  const root = fixture({ '.env.production': '' });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const findings = scanFiles([root]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, 'environment-file');
+});
+
+test('scans vendor text instead of excluding it from release safety checks', (t) => {
+  const root = fixture({
+    'vendor/opencode/private.json': JSON.stringify({ api_key: 'sk-vendor-secret-value-12345678901234567890' }),
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const findings = scanFiles([root]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, 'literal-api-secret');
+});

@@ -1,8 +1,10 @@
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { app, dialog, nativeImage } = require('electron');
 const cheerio = require('cheerio');
+const AdmZip = require('adm-zip');
 const { imageSize } = require('image-size');
 const { compactLogError, createDeveloperLogger, textMetrics } = require('../utils/developerLog.cjs');
 const { getMermaidCacheEntry, saveMermaidCacheImage } = require('../utils/mermaidCache.cjs');
@@ -10,6 +12,7 @@ const { getGeneratedImagesDir, getImportedImagesDir } = require('../utils/paths.
 const { REMOTE_IMAGE_RETRY_ATTEMPTS, REMOTE_IMAGE_RETRY_DELAY_MS } = require('../utils/remoteImageRetry.cjs');
 const { renderMarkdownHtml } = require('../utils/renderMarkdownHtml.cjs');
 const { getLocalImageRenderService } = require('./localImageRenderService.cjs');
+const { scanExportPreflight } = require('./exportPreflight.cjs');
 const {
   AlignmentType,
   BorderStyle,
@@ -32,6 +35,7 @@ const {
   TableCell,
   TableLayoutType,
   TableRow,
+  TableOfContents,
   TextRun,
   UnderlineType,
   VerticalAlignTable,
@@ -226,6 +230,60 @@ function formatExportTimestamp(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }
 
+function ensureDocxPath(filePath) {
+  const extension = path.extname(filePath);
+  if (extension.toLowerCase() === '.docx') return filePath;
+  return path.join(path.dirname(filePath), path.basename(filePath, extension) + '.docx');
+}
+
+function validateDocxFile(filePath) {
+  let zip;
+  try {
+    zip = new AdmZip(filePath);
+  } catch (error) {
+    throw new Error('生成的 Word 文件不是有效的 DOCX 压缩包', { cause: error });
+  }
+
+  const requiredEntries = ['[Content_Types].xml', 'word/document.xml'];
+  const missingEntries = requiredEntries.filter((entryName) => !zip.getEntry(entryName));
+  if (missingEntries.length) {
+    throw new Error('生成的 Word 文件缺少必要结构：' + missingEntries.join(', '));
+  }
+}
+
+function writeDocxAtomic(filePath, buffer) {
+  const outputPath = ensureDocxPath(filePath);
+  const tempPath = path.join(
+    path.dirname(outputPath),
+    '.' + path.basename(outputPath) + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp',
+  );
+  let fileDescriptor;
+
+  try {
+    fs.writeFileSync(tempPath, buffer, { flag: 'wx' });
+    fileDescriptor = fs.openSync(tempPath, 'r+');
+    fs.fsyncSync(fileDescriptor);
+    fs.closeSync(fileDescriptor);
+    fileDescriptor = undefined;
+
+    validateDocxFile(tempPath);
+    const persistedBuffer = fs.readFileSync(tempPath);
+    const sizeBytes = persistedBuffer.length;
+    const sha256 = crypto.createHash('sha256').update(persistedBuffer).digest('hex');
+    fs.renameSync(tempPath, outputPath);
+
+    return {
+      path: outputPath,
+      size_bytes: sizeBytes,
+      sha256,
+      exported_at: new Date().toISOString(),
+    };
+  } finally {
+    if (fileDescriptor !== undefined) fs.closeSync(fileDescriptor);
+    if (fs.existsSync(tempPath)) fs.rmSync(tempPath, { force: true });
+  }
+}
+
 function cleanText(value) {
   return String(value || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
 }
@@ -289,6 +347,85 @@ function paragraph(children, options = {}) {
 
 function pageBreakParagraph() {
   return paragraph([new PageBreak()], { after: 0, line: 0 });
+}
+
+function coverParagraph(value, options = {}) {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  return paragraph([textRun(text, options)], {
+    alignment: options.alignment || AlignmentType.CENTER,
+    before: options.before || 0,
+    after: options.after ?? 180,
+    line: options.line || 360,
+  });
+}
+
+function buildCompanyLogoParagraph(cover) {
+  if (cover?.logo === false) return null;
+  const logoPath = path.join(__dirname, '..', '..', 'assets', 'citic-logo.png');
+  if (!fs.existsSync(logoPath)) return null;
+  return paragraph([
+    new ImageRun({
+      type: 'png',
+      data: fs.readFileSync(logoPath),
+      transformation: { width: 300, height: 37 },
+      altText: {
+        title: '中信重工开诚智能装备有限公司',
+        description: '中信重工开诚智能装备有限公司标志',
+        name: 'citichic-company-logo',
+      },
+    }),
+  ], { alignment: AlignmentType.CENTER, after: 520 });
+}
+
+function buildDocumentOpening(payload) {
+  const cover = payload?.cover && typeof payload.cover === 'object' ? payload.cover : null;
+  if (!cover) {
+    return [paragraph(
+      [textRun(payload.project_name || '投标技术文件', { bold: true, size: 34 })],
+      { alignment: AlignmentType.CENTER, after: 300 },
+    )];
+  }
+
+  const children = [];
+  const confidentiality = coverParagraph(cover.confidentiality, {
+    bold: true,
+    size: 22,
+    alignment: AlignmentType.END,
+    after: 360,
+  });
+  if (confidentiality) children.push(confidentiality);
+  const companyLogo = buildCompanyLogoParagraph(cover);
+  if (companyLogo) children.push(companyLogo);
+  children.push(paragraph([textRun('')], { after: companyLogo ? 240 : 720 }));
+
+  const title = coverParagraph(cover.title || payload.project_name || '投标文件', {
+    bold: true,
+    size: 44,
+    after: 360,
+  });
+  if (title) children.push(title);
+
+  const projectName = coverParagraph(cover.project_name || payload.project_name, {
+    bold: true,
+    size: 32,
+    after: 420,
+  });
+  if (projectName) children.push(projectName);
+
+  const tenderNumber = coverParagraph(cover.tender_number ? '招标编号：' + cover.tender_number : '', {
+    size: 24,
+    after: 220,
+  });
+  if (tenderNumber) children.push(tenderNumber);
+
+  children.push(paragraph([textRun('')], { after: 900 }));
+  const bidder = coverParagraph(cover.bidder ? '投标人：' + cover.bidder : '', { size: 24, after: 220 });
+  if (bidder) children.push(bidder);
+  const date = coverParagraph(cover.date, { size: 24, after: 220 });
+  if (date) children.push(date);
+  children.push(pageBreakParagraph());
+  return children;
 }
 
 function isLevel1PageBreakEnabled(exportFormat) {
@@ -2039,10 +2176,11 @@ async function buildDocxResult(payload, options = {}) {
     }
   }
 
-  const children = [
-    paragraph([textRun('内容由 AI 生成', { italics: true, size: 18 })], { alignment: AlignmentType.CENTER, after: 120 }),
-    paragraph([textRun(payload.project_name || '投标技术文件', { bold: true, size: 34 })], { alignment: AlignmentType.CENTER, after: 300 }),
-  ];
+  const children = buildDocumentOpening(payload);
+  if (payload.include_toc === true) {
+    children.push(new TableOfContents('目录', { hyperlink: true, headingStyleRange: '1-6' }));
+    children.push(pageBreakParagraph());
+  }
 
   reportProgress(context, 10, stats.mermaidCount
     ? `准备导出正文，并转换 ${stats.mermaidCount} 张 Mermaid 图。`
@@ -2155,6 +2293,32 @@ function createExportService({ configStore } = {}) {
         throw error;
       }
 
+      const projectId = String(payload.project_id || '').trim();
+      const documentKind = payload.document_kind === 'business' ? 'business' : 'technical';
+      const templateName = String(payload.export_format?.template_name || '内置标准格式').trim() || '内置标准格式';
+      const preflightScan = scanExportPreflight({ ...payload, body: payload.outline });
+      const preflight = {
+        ...preflightScan,
+        overridden: preflightScan.blocking && payload.preflight_override === true,
+      };
+      if (preflight.blocking && !preflight.overridden) {
+        const message = '导出前检查发现 ' + preflight.findings.length + ' 项疑似历史项目事实，请修正后重试，或明确确认后继续导出。';
+        developerLogger.write('export.word.preflight.blocked', {
+          project_id: projectId,
+          document_kind: documentKind,
+          finding_count: preflight.findings.length,
+        });
+        return {
+          success: false,
+          blocked: true,
+          message,
+          project_id: projectId,
+          document_kind: documentKind,
+          template_name: templateName,
+          preflight,
+        };
+      }
+
       const progressContext = { onProgress, warnings: [], stats };
       reportProgress(progressContext, 2, stats.mermaidCount
         ? `检测到 ${stats.mermaidCount} 张 Mermaid 图，导出时会转换为 Word 图片。`
@@ -2170,35 +2334,60 @@ function createExportService({ configStore } = {}) {
       if (result.canceled || !result.filePath) {
         reportProgress(progressContext, 0, '已取消导出。', { phase: 'canceled' });
         developerLogger.write('export.word.canceled', { stats });
-        return { success: false, canceled: true, message: '已取消导出' };
+        return {
+          success: false,
+          canceled: true,
+          message: '已取消导出',
+          project_id: projectId,
+          document_kind: documentKind,
+          template_name: templateName,
+          preflight,
+        };
       }
+
+      const outputPath = ensureDocxPath(result.filePath);
 
       try {
         const warnings = [];
         const buildResult = await buildDocxResult(payload, { onProgress, warnings, developerLogger });
         reportProgress({ onProgress, warnings: buildResult.warnings, stats: buildResult.stats }, 96, '正在写入 Word 文件。');
         developerLogger.write('export.word.write.started', {
-          output_file_name: path.basename(result.filePath),
-          output_extension: path.extname(result.filePath).toLowerCase(),
+          output_file_name: path.basename(outputPath),
+          output_extension: path.extname(outputPath).toLowerCase(),
           buffer_bytes: buildResult.buffer.length,
         });
-        fs.writeFileSync(result.filePath, buildResult.buffer);
+        const writeResult = writeDocxAtomic(outputPath, buildResult.buffer);
         const message = buildResult.warnings.length
           ? `Word 已导出，但有 ${buildResult.warnings.length} 处图片未能插入，请打开文档核对。`
           : 'Word 已导出，请打开文档核对图片、表格和版式。';
         reportProgress({ onProgress, warnings: buildResult.warnings, stats: buildResult.stats }, 100, message, { phase: 'success' });
         developerLogger.write('export.word.completed', {
-          output_file_name: path.basename(result.filePath),
-          output_extension: path.extname(result.filePath).toLowerCase(),
-          buffer_bytes: buildResult.buffer.length,
+          output_file_name: path.basename(writeResult.path),
+          output_extension: path.extname(writeResult.path).toLowerCase(),
+          buffer_bytes: writeResult.size_bytes,
+          sha256: writeResult.sha256,
+          exported_at: writeResult.exported_at,
           warning_count: buildResult.warnings.length,
           stats: buildResult.stats,
         });
-        return { success: true, path: result.filePath, message, warnings: buildResult.warnings };
+        return {
+          success: true,
+          path: writeResult.path,
+          message,
+          warnings: buildResult.warnings,
+          size_bytes: writeResult.size_bytes,
+          sha256: writeResult.sha256,
+          exported_at: writeResult.exported_at,
+          file_name: path.basename(writeResult.path),
+          project_id: projectId,
+          document_kind: documentKind,
+          template_name: templateName,
+          preflight,
+        };
       } catch (error) {
         developerLogger.write('export.word.error', {
-          output_file_name: path.basename(result.filePath),
-          output_extension: path.extname(result.filePath).toLowerCase(),
+          output_file_name: path.basename(outputPath),
+          output_extension: path.extname(outputPath).toLowerCase(),
           error: compactLogError(error),
         });
         throw error;

@@ -19,6 +19,11 @@ const {
 const { applyRangeEdits } = require('../utils/textEdit.cjs');
 const { splitUserTextByContextLimit } = require('../utils/userTextSplitter.cjs');
 const { countReadableWords } = require('../utils/wordCount.cjs');
+const {
+  REFERENCE_ONLY_SOURCE_POLICY,
+  assertSameProjectExpansionSource,
+  isSameProjectExpansion,
+} = require('./technicalPlanSourcePolicy.cjs');
 
 const DEFAULT_CONTEXT_LENGTH_LIMIT = 400000;
 const AGENT_CONTEXT_THRESHOLD_RATIO = 0.7;
@@ -847,7 +852,8 @@ function buildChapterContentMessages({ chapter, projectOverview, selectedFactsTe
 13. 只有步骤、流程、时间顺序、操作顺序等连续性非常强的内容，才可以使用有序列表；其他分段一律使用自然段、无编号列表或无编号加粗引导语，禁止使用任何形式的编号。
 14. 直接返回章节内容，不生成标题，不要任何额外说明。
 15. 如果本章节需要使用的全局事实变量中包含相关内容，必须优先使用变量值，不得前后矛盾。
-16. 仅使用本章节提供的全局事实变量；未提供时不要主动编造具体人员、周期、质保、品牌、型号等会影响全文一致性的承诺。`,
+16. 仅使用本章节提供的全局事实变量；未提供时不要主动编造具体人员、周期、质保、品牌、型号等会影响全文一致性的承诺。
+17. 跨项目参考素材只允许借鉴结构、写法、通用技术原理和通用实施方法；任何项目专属事实都必须以当前项目资料为准，未确认时不得沿用旧值。`,
     },
   ];
 
@@ -862,7 +868,7 @@ function buildChapterContentMessages({ chapter, projectOverview, selectedFactsTe
   if (knowledgeContents?.length) {
     messages.push({
       role: 'user',
-      content: '参考正文素材使用规则：以下内容只作为可吸收的技术素材。请改写为当前项目语境下的投标技术方案正文，不要照抄，不要提到“知识库”“历史文档”“参考资料”或素材来源。',
+      content: '参考正文素材使用规则：以下素材可能来自其他项目，只可复用结构、写法、通用技术原理和通用实施方法。严禁继承或猜测素材中的旧项目名称、招标编号、地址、日期、金额、人员姓名及岗位安排、证书号、设备型号、具体参数、工期、质保、验收指标、商务条款和服务承诺；这些事实只能来自当前项目概述或本章节全局事实变量，当前资料未确认时必须省略或明确为待确认，不得沿用旧值。请改写为当前项目语境下的投标技术方案正文，不要照抄，不要提到“知识库”“历史文档”“参考资料”或素材来源。',
     });
     messages.push({
       role: 'user',
@@ -908,7 +914,7 @@ function buildRestoredChapterContentMessages({ chapter, projectOverview, selecte
     regenerateRequirement,
     contentPlan,
     knowledgeContents,
-    preSectionInstruction: `当前章节已经从用户原方案中还原出正文底稿。该底稿是用户已经写好的真实技术方案内容，必须作为本章节的基础保留。
+    preSectionInstruction: `当前章节已经从本次同一项目的用户原方案中还原出正文底稿。该底稿是用户已经写好的真实技术方案内容，必须作为本章节的基础保留。该入口只处理同一项目已有方案；其他项目标书必须作为参考正文素材使用，不得在这里按原文还原。
 
 处理要求：
 1. 首要遵从正文底稿，不要从零重写成另一套方案。
@@ -931,7 +937,7 @@ ${String(restoredContent || '').trim()}`,
   });
   messages.push({
     role: 'user',
-    content: '请基于已还原正文底稿输出当前章节完整正文。必须保留底稿中的实质内容，可以优化扩写，但不要从零重写；如果底稿开头或中间出现章节标题、Markdown 标题或编号标题，只把它当作定位线索，不要输出这些标题或解释。',
+    content: '请基于同一项目已还原正文底稿输出当前章节完整正文。必须保留底稿中的实质内容，可以优化扩写，但不要从零重写；如果底稿开头或中间出现章节标题、Markdown 标题或编号标题，只把它当作定位线索，不要输出这些标题或解释。',
   });
   return messages;
 }
@@ -1022,7 +1028,7 @@ function buildOriginalMaterialRestoreMessages({ targets, originalSegments, proje
   return [
     {
       role: 'user',
-      content: `你是投标技术方案原文归属判断助手。用户提供的原方案是本次要扩写的核心草稿。请判断每个原方案段落应该还原到当前目录的哪个叶子小节。
+      content: `你是投标技术方案原文归属判断助手。用户提供的原方案属于本次同一项目，是本次要扩写的核心草稿。请判断每个原方案段落应该还原到当前目录的哪个叶子小节。
 
 要求：
 1. 只返回 JSON，不要输出解释、总结或 Markdown。
@@ -1049,7 +1055,7 @@ function buildOriginalMaterialRestoreMessages({ targets, originalSegments, proje
 }
 
 function buildAgentOriginalMaterialRestorePrompt() {
-  return `你是投标技术方案原文归属判断 Agent。用户提供的原方案是本次已有方案扩写的核心草稿，请基于 workspace 输入文件判断每个原方案段落应该还原到当前目录的哪个叶子小节。
+  return `你是投标技术方案原文归属判断 Agent。用户提供的原方案属于本次同一项目，是本次已有方案扩写的核心草稿，请基于 workspace 输入文件判断每个原方案段落应该还原到当前目录的哪个叶子小节。
 
 workspace 文件：
 - context.md：招标文件关键信息和全局事实变量标题清单。
@@ -1098,19 +1104,21 @@ ${formatOriginalSegmentsForPrompt(originalSegments)}`,
 }
 
 function buildAgentRestoredChapterContentPrompt() {
-  return `你是投标技术方案正文优化扩写 Agent。当前章节已经从用户原方案中还原出正文底稿，该底稿是用户已经写好的真实技术方案内容，必须作为本章节的基础保留。
+  return `你是投标技术方案正文优化扩写 Agent。当前章节已经从本次同一项目的用户原方案中还原出正文底稿，该底稿是用户已经写好的真实技术方案内容，必须作为本章节的基础保留。其他项目标书只能作为参考素材，不能通过本入口按原文还原。
 
 workspace 文件：
 - chapter-context.md：当前章节信息、项目概述、本章节全局事实变量、用户额外要求和正文编排决策。
 - restored-content.md：已还原正文底稿。
-- knowledge-contents.md：可参考的正文素材，如无则为“无”。
+- knowledge-contents.md：仅供结构、写作风格、通用技术原理和通用方法参考，如无则为“无”。
 
 工作要求：
 1. 首要遵从 restored-content.md，不要从零重写成另一套方案。
 2. 必须保留底稿中的实质信息、技术路线、服务承诺、设备参数、人员安排、周期、验收、售后和实施方法。
 3. 可以调整语序、合并重复表达、提升专业性、补充细节、增加过渡和说明，让正文更完整、更适合投标文件。
 4. 结合 chapter-context.md 中的项目概述、全局事实变量和正文编排决策；如存在冲突，以全局事实变量为准。
-5. 可以吸收 knowledge-contents.md 中适合当前章节的技术素材，但不要提到“知识库”“历史文档”“参考资料”或素材来源。
+5. knowledge-contents.md 必须遵守以下边界：
+${REFERENCE_ONLY_SOURCE_POLICY}
+不得把其中任何旧项目事实写入当前章节，也不要提到“知识库”“历史文档”“参考资料”或素材来源。
 6. 不要提到“原方案”“历史文档”“用户原文”或“底稿”。
 7. 严禁输出 Mermaid、PlantUML、Graphviz、flowchart、graph、sequenceDiagram 等图表代码块、mermaid.ink 链接或图片 Markdown。
 8. restored-content.md 可能包含原方案 Markdown 标题行或编号标题，例如“# 第一章...”“## 第一节...”“### 二、...”“（一）...”，这些只作为章节定位线索，不属于最终正文。
@@ -2946,6 +2954,7 @@ function withSection(sections, item, partial) {
 async function runContentGenerationTask({ aiService, agentService, workspaceStore, knowledgeBaseService, updateTask, payload, taskControl, previousState }) {
   const resume = Boolean(payload.resume);
   const storedPlan = resume ? (previousState || {}) : (workspaceStore.loadTechnicalPlan() || {});
+  assertSameProjectExpansionSource(storedPlan);
   let outlineData = storedPlan.outlineData;
 
   if (!outlineData?.outline?.length) {
@@ -2960,7 +2969,7 @@ async function runContentGenerationTask({ aiService, agentService, workspaceStor
   const globalFactTitlesText = formatGlobalFactTitlesForPrompt(globalFacts);
   const allowedFactTitles = new Set(globalFacts.map((group) => singleLine(group?.title)).filter(Boolean));
   const bidAnalysisFactsText = formatBidAnalysisFactsForPrompt(storedPlan);
-  const isExpansionWorkflow = storedPlan.workflowKind === 'existing-plan-expansion';
+  const isExpansionWorkflow = isSameProjectExpansion(storedPlan);
   let originalPlanMarkdown = '';
   let originalPlanSegments = [];
   if (isExpansionWorkflow) {
@@ -6524,4 +6533,11 @@ const __developerContentExpansionPatchRuntime = {
   applyContentExpansionPatch,
 };
 
-module.exports = { runContentGenerationTask, stripRepeatedChapterTitle, __developerContentExpansionPatchRuntime };
+const __promptSafetyBuilders = {
+  buildChapterContentMessages,
+  buildRestoredChapterContentMessages,
+  buildOriginalMaterialRestoreMessages,
+  buildAgentRestoredChapterContentPrompt,
+};
+
+module.exports = { runContentGenerationTask, stripRepeatedChapterTitle, __developerContentExpansionPatchRuntime, __promptSafetyBuilders };

@@ -1,5 +1,29 @@
 export type BidWritingKind = 'technical' | 'business';
 
+export interface BidWritingProject {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BidWritingProjectList {
+  active_project_id: string;
+  projects: BidWritingProject[];
+}
+
+export interface BidWritingExportRecord {
+  id: string;
+  kind: BidWritingKind;
+  file_name: string;
+  path: string;
+  template_name: string;
+  sha256: string;
+  size_bytes: number;
+  preflight: unknown;
+  exported_at: string;
+}
+
 export type BidWritingMaterialRole =
   | 'tender'
   | 'agreement'
@@ -29,6 +53,7 @@ export interface BidWritingMessage {
 
 export interface BidWritingWorkspaceState {
   kind: BidWritingKind;
+  project_id: string;
   instruction: string;
   analysis: string;
   materials: BidWritingMaterial[];

@@ -3,6 +3,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const WORKSPACE_KINDS = new Set(['technical', 'business']);
+const SCHEMA_VERSION = 2;
+const LEGACY_PROJECT_ID = 'legacy-project';
+const DEFAULT_PROJECT_ID = 'default-project';
 const ROLE_LABELS = {
   tender: '招标文件',
   agreement: '技术协议',
@@ -57,11 +60,12 @@ function normalizeMessage(message) {
   };
 }
 
-function normalizeWorkspace(kind, workspace) {
+function normalizeWorkspace(kind, workspace, projectId = '') {
   const empty = createEmptyWorkspace(kind);
   return {
     ...empty,
     ...workspace,
+    project_id: String(projectId || workspace?.project_id || ''),
     kind,
     instruction: String(workspace?.instruction || ''),
     analysis: String(workspace?.analysis || ''),
@@ -73,10 +77,60 @@ function normalizeWorkspace(kind, workspace) {
   };
 }
 
-function normalizeState(state) {
+function normalizeProject(project, fallbackId = DEFAULT_PROJECT_ID) {
+  const id = String(project?.id || fallbackId);
   return {
-    technical: normalizeWorkspace('technical', state?.technical),
-    business: normalizeWorkspace('business', state?.business),
+    id,
+    name: String(project?.name || '\u672a\u547d\u540d\u9879\u76ee'),
+    created_at: String(project?.created_at || nowIso()),
+    updated_at: String(project?.updated_at || nowIso()),
+  };
+}
+
+function normalizeState(state) {
+  if (state?.schema_version === SCHEMA_VERSION && Array.isArray(state.projects)) {
+    const projects = state.projects.length
+      ? state.projects.map((project) => normalizeProject(project))
+      : [normalizeProject({ id: DEFAULT_PROJECT_ID, name: '\u5f53\u524d\u9879\u76ee' })];
+    const projectIds = new Set(projects.map((project) => project.id));
+    const activeProjectId = projectIds.has(state.active_project_id)
+      ? state.active_project_id
+      : projects[0].id;
+    const workspaces = {};
+    const exportHistory = {};
+    for (const project of projects) {
+      const projectWorkspaces = state.workspaces?.[project.id] || {};
+      workspaces[project.id] = {
+        technical: normalizeWorkspace('technical', projectWorkspaces.technical, project.id),
+        business: normalizeWorkspace('business', projectWorkspaces.business, project.id),
+      };
+      exportHistory[project.id] = Array.isArray(state.export_history?.[project.id])
+        ? state.export_history[project.id].slice(0, 100)
+        : [];
+    }
+    return {
+      schema_version: SCHEMA_VERSION,
+      active_project_id: activeProjectId,
+      projects,
+      workspaces,
+      export_history: exportHistory,
+    };
+  }
+
+  const hasLegacyWorkspace = Boolean(state && (state.technical || state.business));
+  const projectId = hasLegacyWorkspace ? LEGACY_PROJECT_ID : DEFAULT_PROJECT_ID;
+  const projectName = hasLegacyWorkspace ? '\u5386\u53f2\u5de5\u4f5c\u533a' : '\u5f53\u524d\u9879\u76ee';
+  return {
+    schema_version: SCHEMA_VERSION,
+    active_project_id: projectId,
+    projects: [normalizeProject({ id: projectId, name: projectName })],
+    workspaces: {
+      [projectId]: {
+        technical: normalizeWorkspace('technical', state?.technical, projectId),
+        business: normalizeWorkspace('business', state?.business, projectId),
+      },
+    },
+    export_history: { [projectId]: [] },
   };
 }
 
@@ -159,11 +213,35 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
   const workspaceDirectory = path.join(app.getPath('userData'), 'workspace');
   const workspacePath = path.join(workspaceDirectory, 'bid_writing_workspace.json');
 
+  function backupLegacyWorkspace() {
+    const backupPath = path.join(workspaceDirectory, 'bid_writing_workspace.v1.backup.json');
+    if (!fs.existsSync(backupPath)) fs.copyFileSync(workspacePath, backupPath);
+  }
+
+  function isolateCorruptWorkspace() {
+    if (!fs.existsSync(workspacePath)) return;
+    const corruptPath = path.join(
+      workspaceDirectory,
+      `bid_writing_workspace.corrupt-${Date.now()}.json`,
+    );
+    fs.renameSync(workspacePath, corruptPath);
+  }
+
   function readState() {
     try {
-      return normalizeState(JSON.parse(fs.readFileSync(workspacePath, 'utf8')));
+      const raw = JSON.parse(fs.readFileSync(workspacePath, 'utf8'));
+      const normalized = normalizeState(raw);
+      if (raw?.schema_version !== SCHEMA_VERSION) {
+        backupLegacyWorkspace();
+        return writeState(normalized);
+      }
+      return normalized;
     } catch (error) {
-      if (error?.code !== 'ENOENT' && error?.name !== 'SyntaxError') throw error;
+      if (error?.name === 'SyntaxError') {
+        isolateCorruptWorkspace();
+        return normalizeState({});
+      }
+      if (error?.code !== 'ENOENT') throw error;
       return normalizeState({});
     }
   }
@@ -177,25 +255,99 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
     return normalized;
   }
 
-  function update(kind, updater) {
+  function update(kind, updater, projectId) {
     assertKind(kind);
     const state = readState();
-    const workspace = normalizeWorkspace(kind, updater(normalizeWorkspace(kind, state[kind])));
+    const resolvedProjectId = String(projectId || state.active_project_id);
+    if (!state.workspaces[resolvedProjectId]) throw new Error('\u9879\u76ee\u4e0d\u5b58\u5728');
+    const workspace = normalizeWorkspace(
+      kind,
+      updater(normalizeWorkspace(kind, state.workspaces[resolvedProjectId][kind], resolvedProjectId)),
+      resolvedProjectId,
+    );
     workspace.updated_at = nowIso();
-    state[kind] = workspace;
-    return writeState(state)[kind];
+    state.workspaces[resolvedProjectId][kind] = workspace;
+    const project = state.projects.find((item) => item.id === resolvedProjectId);
+    if (project) project.updated_at = workspace.updated_at;
+    return writeState(state).workspaces[resolvedProjectId][kind];
   }
 
-  function load(kind) {
+  function load(kind, projectId) {
     assertKind(kind);
-    return readState()[kind];
+    const state = readState();
+    const resolvedProjectId = String(projectId || state.active_project_id);
+    if (!state.workspaces[resolvedProjectId]) throw new Error('\u9879\u76ee\u4e0d\u5b58\u5728');
+    return state.workspaces[resolvedProjectId][kind];
   }
 
-  async function uploadMaterials(kind, role = 'reference') {
+  function listProjects() {
+    const state = readState();
+    return { active_project_id: state.active_project_id, projects: state.projects };
+  }
+
+  function createProject(payload = {}) {
+    const state = readState();
+    const name = String(payload.name || '').trim() || `\u9879\u76ee ${state.projects.length + 1}`;
+    const project = normalizeProject({ id: crypto.randomUUID(), name });
+    state.projects.push(project);
+    state.workspaces[project.id] = {
+      technical: normalizeWorkspace('technical', {}, project.id),
+      business: normalizeWorkspace('business', {}, project.id),
+    };
+    state.export_history[project.id] = [];
+    state.active_project_id = project.id;
+    writeState(state);
+    return project;
+  }
+
+  function setActiveProject(projectId) {
+    const state = readState();
+    const resolvedProjectId = String(projectId || '');
+    if (!state.projects.some((project) => project.id === resolvedProjectId)) {
+      throw new Error('Project not found');
+    }
+    state.active_project_id = resolvedProjectId;
+    writeState(state);
+    return { active_project_id: resolvedProjectId, projects: state.projects };
+  }
+
+  function listExportHistory(projectId, kind) {
+    const state = readState();
+    const resolvedProjectId = String(projectId || state.active_project_id);
+    if (!state.projects.some((project) => project.id === resolvedProjectId)) {
+      throw new Error('Project not found');
+    }
+    const records = state.export_history[resolvedProjectId] || [];
+    return kind ? records.filter((record) => record.kind === kind) : records;
+  }
+
+  function recordExport(projectId, record = {}) {
+    const state = readState();
+    const resolvedProjectId = String(projectId || state.active_project_id);
+    if (!state.projects.some((project) => project.id === resolvedProjectId)) {
+      throw new Error('Project not found');
+    }
+    const nextRecord = {
+      id: String(record.id || crypto.randomUUID()),
+      kind: record.kind === 'business' ? 'business' : 'technical',
+      file_name: String(record.file_name || path.basename(String(record.path || 'document.docx'))),
+      path: String(record.path || ''),
+      template_name: String(record.template_name || ''),
+      sha256: String(record.sha256 || ''),
+      size_bytes: Number(record.size_bytes || 0),
+      preflight: record.preflight || null,
+      exported_at: String(record.exported_at || nowIso()),
+    };
+    state.export_history[resolvedProjectId] = [nextRecord, ...(state.export_history[resolvedProjectId] || [])].slice(0, 100);
+    writeState(state);
+    return nextRecord;
+  }
+  async function uploadMaterials(kind, role = 'reference', projectId) {
     assertKind(kind);
+    const targetProjectId = String(projectId || listProjects().active_project_id);
     const label = kind === 'business' ? '商务标资料' : '技术方案资料';
     const result = await fileService.importTechnicalPlanDocument(label, { multiple: true });
-    if (!result?.success) return { success: false, message: result?.message || '未导入资料', workspace: load(kind) };
+    if (!result?.success) return { success: false, message: result?.message || '未导入资料', workspace: load(kind, targetProjectId) };
     const documents = Array.isArray(result.documents) ? result.documents : [];
     const workspace = update(kind, (current) => ({
       ...current,
@@ -209,40 +361,41 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
         })),
       ],
       analysis: '',
-    }));
+    }), targetProjectId);
     return { success: true, message: result.message || `已导入 ${documents.length} 份资料`, workspace };
   }
 
-  function removeMaterial(kind, materialId) {
+  function removeMaterial(kind, materialId, projectId) {
     return update(kind, (current) => ({
       ...current,
       materials: current.materials.filter((material) => material.id !== materialId),
       analysis: '',
-    }));
+    }), projectId);
   }
 
-  function setMaterialEnabled(kind, materialId, enabled) {
+  function setMaterialEnabled(kind, materialId, enabled, projectId) {
     return update(kind, (current) => ({
       ...current,
       materials: current.materials.map((material) => material.id === materialId ? { ...material, enabled: Boolean(enabled) } : material),
       analysis: '',
-    }));
+    }), projectId);
   }
 
-  function saveInstruction(kind, instruction) {
-    return update(kind, (current) => ({ ...current, instruction: String(instruction || '') }));
+  function saveInstruction(kind, instruction, projectId) {
+    return update(kind, (current) => ({ ...current, instruction: String(instruction || '') }), projectId);
   }
 
-  function saveDraft(kind, draft) {
-    return update(kind, (current) => ({ ...current, draft: String(draft || ''), draft_updated_at: nowIso() }));
+  function saveDraft(kind, draft, projectId) {
+    return update(kind, (current) => ({ ...current, draft: String(draft || ''), draft_updated_at: nowIso() }), projectId);
   }
 
-  function clearConversation(kind) {
-    return update(kind, (current) => ({ ...current, messages: [] }));
+  function clearConversation(kind, projectId) {
+    return update(kind, (current) => ({ ...current, messages: [] }), projectId);
   }
 
-  async function analyze(kind) {
-    const workspace = load(kind);
+  async function analyze(kind, projectId) {
+    const targetProjectId = String(projectId || listProjects().active_project_id);
+    const workspace = load(kind, targetProjectId);
     if (!workspace.materials.some((material) => material.enabled && material.content.trim())) {
       return { success: false, message: '请先上传并启用至少一份资料', workspace };
     }
@@ -256,14 +409,15 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
       timeout_message: '资料分析超时，请减少单次启用的资料数量后重试',
       logTitle: kind === 'business' ? '商务标资料分析' : '技术方案资料分析',
     });
-    const next = update(kind, (current) => ({ ...current, analysis: String(response || '').trim() }));
+    const next = update(kind, (current) => ({ ...current, analysis: String(response || '').trim() }), targetProjectId);
     return { success: true, message: '资料分析已完成', workspace: next };
   }
 
-  async function chat(kind, message) {
+  async function chat(kind, message, projectId) {
+    const targetProjectId = String(projectId || listProjects().active_project_id);
     const content = String(message || '').trim();
-    if (!content) return { success: false, message: '请输入需求或问题', workspace: load(kind) };
-    const workspace = load(kind);
+    if (!content) return { success: false, message: '请输入需求或问题', workspace: load(kind, targetProjectId) };
+    const workspace = load(kind, targetProjectId);
     if (!workspace.materials.some((material) => material.enabled && material.content.trim())) {
       return { success: false, message: '请先上传并启用至少一份资料', workspace };
     }
@@ -288,13 +442,14 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
         { id: crypto.randomUUID(), role: 'user', content, created_at: timestamp },
         { id: crypto.randomUUID(), role: 'assistant', content: String(response || '').trim(), created_at: nowIso() },
       ].slice(-40),
-    }));
+    }), targetProjectId);
     return { success: true, message: '已完成', workspace: next };
   }
 
-  async function generate(kind, request) {
+  async function generate(kind, request, projectId) {
+    const targetProjectId = String(projectId || listProjects().active_project_id);
     const instruction = String(request || '').trim();
-    const workspace = load(kind);
+    const workspace = load(kind, targetProjectId);
     if (!workspace.materials.some((material) => material.enabled && material.content.trim())) {
       return { success: false, message: '请先上传并启用至少一份资料', workspace };
     }
@@ -310,11 +465,16 @@ function createBidWritingWorkspace({ app, fileService, aiService }) {
       timeout_message: '初稿生成超时，请减少启用资料或分章节生成',
       logTitle: kind === 'business' ? '商务标初稿生成' : '技术方案初稿生成',
     });
-    const next = update(kind, (current) => ({ ...current, draft: String(response || '').trim(), draft_updated_at: nowIso() }));
+    const next = update(kind, (current) => ({ ...current, draft: String(response || '').trim(), draft_updated_at: nowIso() }), targetProjectId);
     return { success: true, message: '初稿已生成', workspace: next };
   }
 
   return {
+    listProjects,
+    createProject,
+    setActiveProject,
+    listExportHistory,
+    recordExport,
     load,
     uploadMaterials,
     removeMaterial,

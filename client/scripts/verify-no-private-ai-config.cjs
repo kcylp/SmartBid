@@ -3,9 +3,12 @@ const path = require('node:path');
 
 const TEXT_EXTENSIONS = new Set([
   '.cjs', '.js', '.mjs', '.ts', '.tsx', '.jsx', '.json', '.md', '.txt', '.yml', '.yaml', '.html', '.css', '.env',
+  '.toml', '.ini', '.cfg', '.conf', '.properties', '.xml', '.csv', '.log',
 ]);
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'release', 'vendor', '.git']);
+const TEXT_FILE_NAMES = new Set(['license', 'notice', 'version']);
+const SOURCE_SKIPPED_DIRECTORIES = new Set(['node_modules', 'release', 'scripts', '.git']);
 const SKIPPED_FILE_PATTERNS = [/\.test\.[cm]?[jt]sx?$/i, /\.spec\.[cm]?[jt]sx?$/i];
+const ENVIRONMENT_FILE_PATTERN = /^\.env(?:\..+)?$/i;
 const RULES = [
   {
     name: 'cc-switch-local-data',
@@ -25,31 +28,46 @@ const RULES = [
   },
 ];
 
-function shouldScanFile(filePath) {
-  if (SKIPPED_FILE_PATTERNS.some((pattern) => pattern.test(filePath))) return false;
-  const extension = path.extname(filePath).toLowerCase();
-  return TEXT_EXTENSIONS.has(extension) || path.basename(filePath).startsWith('.env');
+function isEnvironmentFile(filePath) {
+  return ENVIRONMENT_FILE_PATTERN.test(path.basename(filePath));
 }
 
-function collectFiles(targetPath, output = []) {
+function shouldScanFile(filePath, options = {}) {
+  if (options.skipTestFiles && SKIPPED_FILE_PATTERNS.some((pattern) => pattern.test(filePath))) return false;
+  const extension = path.extname(filePath).toLowerCase();
+  const basename = path.basename(filePath).toLowerCase();
+  return isEnvironmentFile(filePath) || TEXT_EXTENSIONS.has(extension) || TEXT_FILE_NAMES.has(basename);
+}
+
+function collectFiles(targetPath, output = [], options = {}) {
   if (!fs.existsSync(targetPath)) return output;
   const stat = fs.statSync(targetPath);
   if (stat.isFile()) {
-    if (shouldScanFile(targetPath)) output.push(targetPath);
+    if (shouldScanFile(targetPath, options)) output.push(targetPath);
     return output;
   }
 
+  const skippedDirectories = options.skippedDirectories || new Set();
   for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
-    if (entry.isDirectory() && SKIPPED_DIRECTORIES.has(entry.name)) continue;
-    collectFiles(path.join(targetPath, entry.name), output);
+    if (entry.isDirectory() && skippedDirectories.has(entry.name)) continue;
+    collectFiles(path.join(targetPath, entry.name), output, options);
   }
   return output;
 }
 
-function scanFiles(targetPaths) {
+function scanFiles(targetPaths, options = {}) {
   const findings = [];
-  const files = targetPaths.flatMap((targetPath) => collectFiles(path.resolve(targetPath)));
+  const files = targetPaths.flatMap((targetPath) => collectFiles(path.resolve(targetPath), [], options));
   for (const filePath of files) {
+    if (isEnvironmentFile(filePath)) {
+      findings.push({
+        file: filePath,
+        rule: 'environment-file',
+        preview: '[REDACTED: environment files must not be packaged]',
+      });
+      continue;
+    }
+
     const content = fs.readFileSync(filePath, 'utf8');
     const contentWithoutEnvironmentReferences = content.replace(/\{env:[A-Z0-9_]+\}/g, '');
     const rule = RULES.find((candidate) => candidate.pattern.test(contentWithoutEnvironmentReferences));
@@ -65,16 +83,14 @@ function scanFiles(targetPaths) {
 
 function main() {
   const root = path.resolve(__dirname, '..');
-  const targets = ['electron', 'src', 'assets', 'public', 'dist', 'package.json']
-    .map((entry) => path.join(root, entry));
-  const findings = scanFiles(targets);
+  const findings = scanFiles([root], { skippedDirectories: SOURCE_SKIPPED_DIRECTORIES, skipTestFiles: true });
   if (findings.length > 0) {
     console.error('Private AI configuration check failed:');
-    findings.forEach((finding) => console.error(`- ${path.relative(root, finding.file)} (${finding.rule})`));
+    findings.forEach((finding) => console.error('- ' + path.relative(root, finding.file) + ' (' + finding.rule + ')'));
     process.exitCode = 1;
     return;
   }
-  console.log('Private AI configuration check passed: no bundled keys or CC Switch local data found.');
+  console.log('Private AI configuration check passed: no bundled keys, environment files or CC Switch local data found.');
 }
 
 if (require.main === module) main();

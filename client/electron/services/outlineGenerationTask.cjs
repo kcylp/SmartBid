@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const { getBidAnalysisTasks } = require('./bidAnalysisTask.cjs');
 const { splitUserTextByContextLimit } = require('../utils/userTextSplitter.cjs');
+const { assertSameProjectExpansionSource, isSameProjectExpansion } = require('./technicalPlanSourcePolicy.cjs');
 
 function formatSuggestions(suggestions) {
   if (!suggestions?.length) return '';
@@ -2944,13 +2945,14 @@ async function runOutlineGenerationTask({ aiService, agentService, workspaceStor
 
   const referenceKnowledgeDocumentIds = normalizeReferenceDocumentIds(payload);
   const storedPlan = workspaceStore.loadTechnicalPlan() || {};
+  assertSameProjectExpansionSource(storedPlan);
   const overview = storedPlan.projectOverview || '';
   const requirements = storedPlan.techRequirements || '';
   const missingRequiredBidAnalysisLabels = getMissingRequiredBidAnalysisLabels(storedPlan);
   if (missingRequiredBidAnalysisLabels.length) {
     throw new Error(`请先完成关键招标文件解析项：${missingRequiredBidAnalysisLabels.join('、')}`);
   }
-  const isExpansionWorkflow = storedPlan.workflowKind === 'existing-plan-expansion';
+  const isExpansionWorkflow = isSameProjectExpansion(storedPlan);
   const outlineExpansionMode = isExpansionWorkflow ? normalizeOutlineExpansionMode(payload, storedPlan) : 'ai-complement';
   const baseTaskPayload = {
     ...payload,

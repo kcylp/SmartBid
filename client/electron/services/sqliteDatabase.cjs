@@ -3,12 +3,13 @@ const path = require('node:path');
 const Database = require('better-sqlite3');
 const { getWorkspaceDatabasePath } = require('../utils/paths.cjs');
 
-const schemaVersion = 19;
+const schemaVersion = 21;
 
-function createInitialSchema(db) {
+function createTechnicalPlanProjectSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS technical_plan_meta (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
+      project_id TEXT PRIMARY KEY,
+      id INTEGER NOT NULL DEFAULT 1 CHECK (id = 1),
       workflow_kind TEXT NOT NULL DEFAULT 'technical-plan',
       step TEXT NOT NULL DEFAULT 'document-analysis',
       tender_file_name TEXT,
@@ -27,6 +28,7 @@ function createInitialSchema(db) {
       original_plan_markdown_chars INTEGER NOT NULL DEFAULT 0,
       original_plan_parser_label TEXT,
       original_plan_imported_at TEXT,
+      original_plan_usage TEXT NOT NULL DEFAULT 'unknown',
       pending_tender_markdown_path TEXT,
       pending_tender_file_name TEXT,
       pending_tender_parser_label TEXT,
@@ -49,12 +51,15 @@ function createInitialSchema(db) {
       selected_section_id TEXT,
       selected_section_title TEXT,
       selected_section_head_line TEXT,
+      current_bid_section_id TEXT,
+      bid_sections_extracted INTEGER,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS technical_plan_tasks (
-      type TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      type TEXT NOT NULL,
       task_id TEXT NOT NULL,
       status TEXT NOT NULL,
       progress INTEGER NOT NULL DEFAULT 0,
@@ -63,32 +68,32 @@ function createInitialSchema(db) {
       error TEXT,
       pause_requested INTEGER NOT NULL DEFAULT 0,
       started_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, type)
     );
 
     CREATE TABLE IF NOT EXISTS technical_plan_bid_items (
-      item_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      item_id TEXT NOT NULL,
       label TEXT NOT NULL,
       status TEXT NOT NULL,
       content TEXT NOT NULL DEFAULT '',
       error TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, item_id)
     );
-
-    CREATE INDEX IF NOT EXISTS idx_technical_plan_bid_items_order
-    ON technical_plan_bid_items(sort_order);
 
     CREATE TABLE IF NOT EXISTS technical_plan_reference_docs (
-      document_id TEXT PRIMARY KEY,
-      sort_order INTEGER NOT NULL DEFAULT 0
+      project_id TEXT NOT NULL,
+      document_id TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, document_id)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_technical_plan_reference_docs_order
-    ON technical_plan_reference_docs(sort_order);
-
     CREATE TABLE IF NOT EXISTS technical_plan_outline_nodes (
-      node_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
       parent_node_id TEXT,
       sort_order INTEGER NOT NULL,
       level INTEGER NOT NULL,
@@ -100,45 +105,132 @@ function createInitialSchema(db) {
       content TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
-      FOREIGN KEY (parent_node_id) REFERENCES technical_plan_outline_nodes(node_id) ON DELETE CASCADE
+      PRIMARY KEY (project_id, node_id),
+      FOREIGN KEY (project_id, parent_node_id) REFERENCES technical_plan_outline_nodes(project_id, node_id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_technical_plan_outline_parent_order
-    ON technical_plan_outline_nodes(parent_node_id, sort_order);
-
-    CREATE INDEX IF NOT EXISTS idx_technical_plan_outline_level
-    ON technical_plan_outline_nodes(level);
-
     CREATE TABLE IF NOT EXISTS technical_plan_content_sections (
-      node_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'idle',
       error TEXT,
       updated_at TEXT NOT NULL,
-      FOREIGN KEY (node_id) REFERENCES technical_plan_outline_nodes(node_id) ON DELETE CASCADE
+      PRIMARY KEY (project_id, node_id),
+      FOREIGN KEY (project_id, node_id) REFERENCES technical_plan_outline_nodes(project_id, node_id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_technical_plan_content_sections_status
-    ON technical_plan_content_sections(status);
-
     CREATE TABLE IF NOT EXISTS technical_plan_content_plans (
-      node_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
       plan_json TEXT NOT NULL,
       updated_at TEXT NOT NULL,
-      FOREIGN KEY (node_id) REFERENCES technical_plan_outline_nodes(node_id) ON DELETE CASCADE
+      PRIMARY KEY (project_id, node_id),
+      FOREIGN KEY (project_id, node_id) REFERENCES technical_plan_outline_nodes(project_id, node_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS technical_plan_global_fact_groups (
-      group_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      group_id TEXT NOT NULL,
       title TEXT NOT NULL,
       content TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, group_id)
     );
 
+    CREATE INDEX IF NOT EXISTS idx_technical_plan_bid_items_order
+    ON technical_plan_bid_items(project_id, sort_order);
+
+    CREATE INDEX IF NOT EXISTS idx_technical_plan_reference_docs_order
+    ON technical_plan_reference_docs(project_id, sort_order);
+
+    CREATE INDEX IF NOT EXISTS idx_technical_plan_outline_parent_order
+    ON technical_plan_outline_nodes(project_id, parent_node_id, sort_order);
+
+    CREATE INDEX IF NOT EXISTS idx_technical_plan_outline_level
+    ON technical_plan_outline_nodes(project_id, level);
+
+    CREATE INDEX IF NOT EXISTS idx_technical_plan_content_sections_status
+    ON technical_plan_content_sections(project_id, status);
+
     CREATE INDEX IF NOT EXISTS idx_technical_plan_global_fact_groups_order
-    ON technical_plan_global_fact_groups(sort_order);
+    ON technical_plan_global_fact_groups(project_id, sort_order);
   `);
+}
+
+function createInitialSchema(db) {
+  createTechnicalPlanProjectSchema(db);
+}
+
+const legacyTechnicalPlanProjectId = '__legacy_global__';
+const technicalPlanProjectTables = [
+  'technical_plan_meta',
+  'technical_plan_tasks',
+  'technical_plan_bid_items',
+  'technical_plan_reference_docs',
+  'technical_plan_outline_nodes',
+  'technical_plan_content_sections',
+  'technical_plan_content_plans',
+  'technical_plan_global_fact_groups',
+];
+
+function migrateTechnicalPlanProjectIsolation(db) {
+  const metaColumns = getExistingColumns(db, 'technical_plan_meta');
+  if (metaColumns.has('project_id')) {
+    createTechnicalPlanProjectSchema(db);
+    return;
+  }
+
+  db.exec(`
+    DROP INDEX IF EXISTS idx_technical_plan_bid_items_order;
+    DROP INDEX IF EXISTS idx_technical_plan_reference_docs_order;
+    DROP INDEX IF EXISTS idx_technical_plan_outline_parent_order;
+    DROP INDEX IF EXISTS idx_technical_plan_outline_level;
+    DROP INDEX IF EXISTS idx_technical_plan_content_sections_status;
+    DROP INDEX IF EXISTS idx_technical_plan_global_fact_groups_order;
+  `);
+
+  for (const tableName of technicalPlanProjectTables) {
+    db.exec(`ALTER TABLE ${quoteIdentifier(tableName)} RENAME TO ${quoteIdentifier(`${tableName}_v20`)}`);
+  }
+
+  createTechnicalPlanProjectSchema(db);
+
+  for (const tableName of technicalPlanProjectTables) {
+    const legacyTableName = `${tableName}_v20`;
+    const columns = db.prepare(`PRAGMA table_info(${quoteIdentifier(legacyTableName)})`).all().map((row) => row.name);
+    const targetColumns = new Map(
+      db.prepare(`PRAGMA table_info(${quoteIdentifier(tableName)})`).all().map((row) => [row.name, row]),
+    );
+    const columnSql = columns.map(quoteIdentifier).join(', ');
+    const selectSql = columns.map((columnName) => {
+      const targetColumn = targetColumns.get(columnName);
+      const quotedColumn = quoteIdentifier(columnName);
+      if (targetColumn?.notnull && targetColumn.dflt_value !== null) {
+        return `COALESCE(${quotedColumn}, ${targetColumn.dflt_value}) AS ${quotedColumn}`;
+      }
+      return quotedColumn;
+    }).join(', ');
+    db.prepare(`
+      INSERT INTO ${quoteIdentifier(tableName)} (project_id, ${columnSql})
+      SELECT @project_id, ${selectSql}
+      FROM ${quoteIdentifier(legacyTableName)}
+    `).run({ project_id: legacyTechnicalPlanProjectId });
+  }
+
+  for (const tableName of [
+    'technical_plan_content_sections',
+    'technical_plan_content_plans',
+    'technical_plan_outline_nodes',
+    'technical_plan_tasks',
+    'technical_plan_bid_items',
+    'technical_plan_reference_docs',
+    'technical_plan_global_fact_groups',
+    'technical_plan_meta',
+  ]) {
+    db.exec(`DROP TABLE ${quoteIdentifier(`${tableName}_v20`)}`);
+  }
 }
 
 function createTechnicalPlanGlobalFactsSchema(db) {
@@ -232,6 +324,10 @@ function addTechnicalPlanBidSectionOptimization(db) {
   addColumnIfMissing(db, 'technical_plan_meta', 'bid_sections_json', 'TEXT');
   addColumnIfMissing(db, 'technical_plan_meta', 'bid_section_extraction_status', "TEXT NOT NULL DEFAULT 'idle'");
   addColumnIfMissing(db, 'technical_plan_meta', 'bid_section_extraction_error', 'TEXT');
+}
+
+function addTechnicalPlanOriginalPlanUsage(db) {
+  addColumnIfMissing(db, 'technical_plan_meta', 'original_plan_usage', "TEXT NOT NULL DEFAULT 'unknown'");
 }
 
 function addTechnicalPlanTenderFiles(db) {
@@ -1214,6 +1310,13 @@ const schemaHealthColumnGroups = [
       content_illustration_plan_json: 'TEXT',
     },
   },
+  {
+    version: 20,
+    table: 'technical_plan_meta',
+    columns: {
+      original_plan_usage: "TEXT NOT NULL DEFAULT 'unknown'",
+    },
+  },
 ];
 
 function quoteIdentifier(value) {
@@ -1241,6 +1344,10 @@ function ensureWorkspaceSchemaHealth(db, targetVersion = schemaVersion, onStatus
     targetVersion,
   });
   let existingTables = getExistingTables(db);
+  if (targetVersion >= 21 && existingTables.has('technical_plan_meta') && !getExistingColumns(db, 'technical_plan_meta').has('project_id')) {
+    migrateTechnicalPlanProjectIsolation(db);
+    existingTables = getExistingTables(db);
+  }
   for (const group of schemaHealthTableGroups) {
     if (group.version > targetVersion) continue;
     if (group.tables.every((tableName) => existingTables.has(tableName))) continue;
@@ -1372,6 +1479,16 @@ const migrations = [
     version: 19,
     description: '多租户基础表（超管/公司/部门/用户/授权/品牌/会话）',
     up: createMultiTenantSchema,
+  },
+  {
+    version: 20,
+    description: '技术方案原方案新增同项目与跨项目来源关系',
+    up: addTechnicalPlanOriginalPlanUsage,
+  },
+  {
+    version: 21,
+    description: '技术方案数据按投标项目隔离',
+    up: migrateTechnicalPlanProjectIsolation,
   },
 ];
 

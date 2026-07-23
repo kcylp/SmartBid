@@ -1,0 +1,184 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const Module = require('node:module');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const AdmZip = require('adm-zip');
+
+const servicePath = require.resolve('./exportService.cjs');
+
+function minimalPayload(overrides = {}) {
+  return {
+    project_name: 'Current Project',
+    outline: [{ id: 'chapter-1', title: 'Overview', content: 'Main document body.' }],
+    ...overrides,
+  };
+}
+
+function readDocumentXml(buffer) {
+  const zip = new AdmZip(buffer);
+  return zip.readAsText('word/document.xml');
+}
+
+function loadServiceWithElectronMock(showSaveDialog) {
+  delete require.cache[servicePath];
+  const originalLoad = Module._load;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'electron') {
+      return {
+        app: { getPath: () => os.tmpdir() },
+        dialog: { showSaveDialog },
+        nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+      };
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+
+  try {
+    return require(servicePath);
+  } finally {
+    Module._load = originalLoad;
+  }
+}
+
+test('buildDocxBuffer omits the mandatory AI-generated notice and works without export_format', async () => {
+  const { buildDocxBuffer } = loadServiceWithElectronMock(async () => ({ canceled: true }));
+  const buffer = await buildDocxBuffer(minimalPayload());
+  const documentXml = readDocumentXml(buffer);
+
+  assert.doesNotMatch(documentXml, /AI\s*生成/);
+  assert.match(documentXml, /Main document body/);
+});
+
+test('buildDocxBuffer renders supported cover fields and an optional TOC', async () => {
+  const { buildDocxBuffer } = loadServiceWithElectronMock(async () => ({ canceled: true }));
+  const buffer = await buildDocxBuffer(minimalPayload({
+    cover: {
+      title: 'Technical Proposal',
+      project_name: 'Mine Robot Upgrade',
+      tender_number: 'KC-2026-017',
+      bidder: 'CITIC Heavy Industries Kaicheng Intelligence Equipment Co., Ltd.',
+      date: '2026-07-23',
+      confidentiality: 'Confidential',
+    },
+    include_toc: true,
+  }));
+  const documentXml = readDocumentXml(buffer);
+  const zip = new AdmZip(buffer);
+
+  assert.ok(zip.getEntries().some((entry) => entry.entryName.startsWith('word/media/')), 'cover should embed the company logo');
+  for (const expected of [
+    'Technical Proposal',
+    'Mine Robot Upgrade',
+    'KC-2026-017',
+    'CITIC Heavy Industries Kaicheng Intelligence Equipment Co., Ltd.',
+    '2026-07-23',
+    'Confidential',
+  ]) {
+    assert.match(documentXml, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(documentXml, /TOC [^<]*\\o/);
+});
+
+test('exportWord enforces docx, writes atomically, validates OOXML, and returns integrity metadata', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-export-test-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const selectedPath = path.join(tempDir, 'proposal.txt');
+  const { createExportService } = loadServiceWithElectronMock(async () => ({
+    canceled: false,
+    filePath: selectedPath,
+  }));
+
+  const before = new Set(fs.readdirSync(tempDir));
+  const result = await createExportService().exportWord(minimalPayload());
+  const after = fs.readdirSync(tempDir);
+  const expectedPath = path.join(tempDir, 'proposal.docx');
+
+  assert.equal(result.success, true);
+  assert.equal(result.path, expectedPath);
+  assert.equal(path.extname(result.path), '.docx');
+  assert.equal(fs.existsSync(selectedPath), false);
+  assert.equal(fs.existsSync(expectedPath), true);
+  assert.deepEqual(after.filter((name) => !before.has(name)), ['proposal.docx']);
+
+  const bytes = fs.readFileSync(expectedPath);
+  const zip = new AdmZip(bytes);
+  assert.ok(zip.getEntry('[Content_Types].xml'));
+  assert.ok(zip.getEntry('word/document.xml'));
+  assert.equal(result.size_bytes, bytes.length);
+  assert.equal(result.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(Number.isNaN(Date.parse(result.exported_at)), false);
+});
+
+test('exportWord atomically replaces an existing docx on Windows', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-export-overwrite-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const selectedPath = path.join(tempDir, 'existing.docx');
+  fs.writeFileSync(selectedPath, 'previous document');
+  const { createExportService } = loadServiceWithElectronMock(async () => ({
+    canceled: false,
+    filePath: selectedPath,
+  }));
+
+  const result = await createExportService().exportWord(minimalPayload());
+
+  assert.equal(result.success, true);
+  assert.equal(result.path, selectedPath);
+  assert.deepEqual(fs.readdirSync(tempDir), ['existing.docx']);
+  const zip = new AdmZip(selectedPath);
+  assert.ok(zip.getEntry('[Content_Types].xml'));
+  assert.ok(zip.getEntry('word/document.xml'));
+});
+
+
+test('exportWord blocks before the save dialog when historical project facts remain', async () => {
+  let dialogCalls = 0;
+  const { createExportService } = loadServiceWithElectronMock(async () => {
+    dialogCalls += 1;
+    return { canceled: true };
+  });
+
+  const result = await createExportService().exportWord(minimalPayload({
+    project_id: 'project-current',
+    document_kind: 'technical',
+    outline: [{ id: 'chapter-1', title: 'Overview', content: '历史矿井升级项目，招标编号 OLD-2025-991。' }],
+    materials: [
+      { id: 'current', name: '当前招标文件', role: 'tender', content: '项目名称：当前矿山机器人项目\n招标编号：NEW-2026-017' },
+      { id: 'history', name: '历史技术方案', role: 'history', content: '项目名称：历史矿井升级项目\n招标编号：OLD-2025-991' },
+    ],
+  }));
+
+  assert.equal(result.success, false);
+  assert.equal(result.blocked, true);
+  assert.equal(result.preflight.blocking, true);
+  assert.ok(result.preflight.findings.some((finding) => finding.value === 'OLD-2025-991'));
+  assert.equal(dialogCalls, 0);
+});
+
+test('exportWord records project, document, template and overridden preflight metadata', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-export-preflight-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const outputPath = path.join(tempDir, 'technical.docx');
+  const { createExportService } = loadServiceWithElectronMock(async () => ({ canceled: false, filePath: outputPath }));
+
+  const result = await createExportService().exportWord(minimalPayload({
+    project_id: 'project-current',
+    document_kind: 'technical',
+    export_format: { template_name: '正式技术模板' },
+    preflight_override: true,
+    outline: [{ id: 'chapter-1', title: 'Overview', content: '历史矿井升级项目，招标编号 OLD-2025-991。' }],
+    materials: [
+      { id: 'history', name: '历史技术方案', role: 'history', content: '项目名称：历史矿井升级项目\n招标编号：OLD-2025-991' },
+    ],
+  }));
+
+  assert.equal(result.success, true);
+  assert.equal(result.project_id, 'project-current');
+  assert.equal(result.document_kind, 'technical');
+  assert.equal(result.template_name, '正式技术模板');
+  assert.equal(result.file_name, 'technical.docx');
+  assert.equal(result.preflight.blocking, true);
+  assert.equal(result.preflight.overridden, true);
+});

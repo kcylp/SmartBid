@@ -7,14 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag, for example v1.0.1'
+        description: 'Existing release tag, for example v1.0.2'
         required: true
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 env:
+  TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
   OPENCODE_VERSION: ${{ vars.OPENCODE_VERSION || 'v1.17.8' }}
   RIPGREP_VERSION: ${{ vars.RIPGREP_VERSION || '14.1.1' }}
   FD_VERSION: ${{ vars.FD_VERSION || 'v10.3.0' }}
@@ -30,11 +35,50 @@ jobs:
         shell: bash
 
     steps:
-      - name: Checkout release source
+      - name: Checkout repository history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.tag_name || github.ref }}
+
+      - name: Validate tag source and package version
+        run: |
+          set -euo pipefail
+          git fetch origin main --tags --force
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG_NAME"
+            exit 1
+          fi
+          if ! git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            echo "Release tag does not exist on origin: $TAG_NAME"
+            exit 1
+          fi
+          TAG_COMMIT="$(git rev-list -n 1 "$TAG_NAME")"
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+            echo "Release tag $TAG_NAME is not contained in origin/main."
+            exit 1
+          fi
+          git checkout --detach "$TAG_COMMIT"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_NAME" != "v$PACKAGE_VERSION" ]; then
+            echo "Tag/package version mismatch: tag=$TAG_NAME package=$PACKAGE_VERSION"
+            exit 1
+          fi
+
+      - name: Reject overwrite of a published Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ERROR_FILE="$RUNNER_TEMP/citichic-release-check.err"
+          if RELEASE_DRAFT="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" --jq '.draft' 2>"$ERROR_FILE")"; then
+            if [ "$RELEASE_DRAFT" != "true" ]; then
+              echo "GitHub Release $TAG_NAME is already published and is immutable. Use a new patch version."
+              exit 1
+            fi
+          elif ! grep -q "HTTP 404" "$ERROR_FILE"; then
+            cat "$ERROR_FILE"
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -64,11 +108,6 @@ jobs:
           npm run postinstall
           npm run smoke:electron-native
 
-      - name: Sync package version from tag
-        env:
-          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
-        run: npm version "${TAG_NAME#v}" --no-git-tag-version --allow-same-version
-
       - name: Generate build metadata
         run: npm run generate-build-attestation
 
@@ -86,18 +125,34 @@ jobs:
           node scripts/verify-packaged-opencode-binary.cjs --platform win32 --arch x64 --release release
           node scripts/verify-packaged-opencode-tools.cjs --platform win32 --arch x64 --release release
 
-      - name: Create or update GitHub Release
+      - name: Validate final Windows release assets
+        run: npm run verify:windows-release -- --release release --tag "$TAG_NAME"
+
+      - name: Publish immutable GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "$TAG_NAME" --generate-notes
-          fi
-          shopt -s nullglob
-          files=(release/*.exe release/*.zip release/*.blockmap release/latest.yml)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No Windows release assets found."
+          set -euo pipefail
+          ERROR_FILE="$RUNNER_TEMP/citichic-release-publish.err"
+          if RELEASE_DRAFT="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" --jq '.draft' 2>"$ERROR_FILE")"; then
+            if [ "$RELEASE_DRAFT" != "true" ]; then
+              echo "GitHub Release $TAG_NAME became public before upload; refusing to replace its assets."
+              exit 1
+            fi
+          elif grep -q "HTTP 404" "$ERROR_FILE"; then
+            PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+            gh release create "$TAG_NAME" --title "中信重工开诚智能投标专用 $PACKAGE_VERSION" --generate-notes --draft
+          else
+            cat "$ERROR_FILE"
             exit 1
           fi
-          gh release upload "$TAG_NAME" "${files[@]}" --clobber
+
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          ARTIFACT_BASE="CITICHIC-Bid-$PACKAGE_VERSION-win-x64"
+          gh release upload "$TAG_NAME" \
+            "release/$ARTIFACT_BASE.exe" \
+            "release/$ARTIFACT_BASE.zip" \
+            "release/$ARTIFACT_BASE.exe.blockmap" \
+            "release/latest.yml" \
+            --clobber
+          gh release edit "$TAG_NAME" --title "中信重工开诚智能投标专用 $PACKAGE_VERSION" --draft=false --prerelease=false

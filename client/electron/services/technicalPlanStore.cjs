@@ -12,11 +12,8 @@ const { deleteImportedImageBatches } = require('../utils/importedImages.cjs');
 const { clearMermaidCache } = require('../utils/mermaidCache.cjs');
 const { detectBidSections } = require('../utils/bidSectionDetector.cjs');
 const { buildTenderAnnouncementMarkdown } = require('./tenderRadar/toTechnicalPlan.cjs');
+const { ORIGINAL_PLAN_USAGE, normalizeOriginalPlanUsage } = require('./technicalPlanSourcePolicy.cjs');
 
-const tenderMarkdownRelativePath = path.join('technical-plan', 'tender.md').replace(/\\/g, '/');
-const tenderOriginalMarkdownRelativePath = path.join('technical-plan', 'tender-original.md').replace(/\\/g, '/');
-const tenderSourceFilesDirRelativePath = path.join('technical-plan', 'tender-files').replace(/\\/g, '/');
-const originalPlanMarkdownRelativePath = path.join('technical-plan', 'original-plan.md').replace(/\\/g, '/');
 const originalOutlineRuntimeFileName = 'original-outline-runtime.json';
 
 const initialState = {
@@ -25,6 +22,7 @@ const initialState = {
   tenderFile: null,
   tenderFiles: [],
   originalPlanFile: null,
+  originalPlanUsage: ORIGINAL_PLAN_USAGE.UNKNOWN,
   projectOverview: '',
   techRequirements: '',
   bidAnalysisMode: 'key',
@@ -351,13 +349,79 @@ function mapOutlineItems(items, mapper) {
 }
 
 function createTechnicalPlanStore({ app, db, fileService }) {
-  const tenderMarkdownPath = getTechnicalPlanTenderMarkdownPath(app);
-  const tenderOriginalMarkdownPath = path.join(path.dirname(tenderMarkdownPath), 'tender-original.md');
-  const tenderSourceFilesDir = path.join(path.dirname(tenderMarkdownPath), 'tender-files');
-  const originalPlanMarkdownPath = getTechnicalPlanOriginalPlanMarkdownPath(app);
-  const originalOutlineRuntimePath = path.join(path.dirname(originalPlanMarkdownPath), originalOutlineRuntimeFileName);
-  const illustrationsDir = getTechnicalPlanIllustrationsDir(app);
-  const generatedIllustrationsDir = getTechnicalPlanGeneratedIllustrationsDir(app);
+  const legacyTenderMarkdownPath = getTechnicalPlanTenderMarkdownPath(app);
+  const technicalPlanDir = path.dirname(legacyTenderMarkdownPath);
+  const workspaceDir = path.dirname(technicalPlanDir);
+  const legacyGeneratedIllustrationsDir = getTechnicalPlanGeneratedIllustrationsDir(app);
+  let activeProjectId = '';
+  let tenderMarkdownPath = legacyTenderMarkdownPath;
+  let tenderOriginalMarkdownPath = path.join(technicalPlanDir, 'tender-original.md');
+  let tenderSourceFilesDir = path.join(technicalPlanDir, 'tender-files');
+  let originalPlanMarkdownPath = getTechnicalPlanOriginalPlanMarkdownPath(app);
+  let originalOutlineRuntimePath = path.join(technicalPlanDir, originalOutlineRuntimeFileName);
+  let illustrationsDir = getTechnicalPlanIllustrationsDir(app);
+  let generatedIllustrationsDir = legacyGeneratedIllustrationsDir;
+  let tenderMarkdownRelativePath = path.join('technical-plan', 'tender.md').replace(/\\/g, '/');
+  let tenderOriginalMarkdownRelativePath = path.join('technical-plan', 'tender-original.md').replace(/\\/g, '/');
+  let tenderSourceFilesDirRelativePath = path.join('technical-plan', 'tender-files').replace(/\\/g, '/');
+  let originalPlanMarkdownRelativePath = path.join('technical-plan', 'original-plan.md').replace(/\\/g, '/');
+
+  db.function('current_technical_project_id', () => activeProjectId);
+
+  function normalizeProjectId(value) {
+    const projectId = String(value || '').trim();
+    if (!projectId) throw new Error('缺少当前投标项目，无法读取技术方案');
+    return projectId;
+  }
+
+  function configureProjectPaths(projectId) {
+    const projectSegment = stableHash(projectId).slice(0, 24);
+    const projectDir = path.join(technicalPlanDir, 'projects', projectSegment);
+    const generatedProjectDir = path.join(path.dirname(legacyGeneratedIllustrationsDir), 'projects', projectSegment);
+    tenderMarkdownPath = path.join(projectDir, 'tender.md');
+    tenderOriginalMarkdownPath = path.join(projectDir, 'tender-original.md');
+    tenderSourceFilesDir = path.join(projectDir, 'tender-files');
+    originalPlanMarkdownPath = path.join(projectDir, 'original-plan.md');
+    originalOutlineRuntimePath = path.join(projectDir, originalOutlineRuntimeFileName);
+    illustrationsDir = path.join(projectDir, 'illustrations');
+    generatedIllustrationsDir = path.join(generatedProjectDir, 'illustrations');
+    tenderMarkdownRelativePath = path.relative(workspaceDir, tenderMarkdownPath).replace(/\\/g, '/');
+    tenderOriginalMarkdownRelativePath = path.relative(workspaceDir, tenderOriginalMarkdownPath).replace(/\\/g, '/');
+    tenderSourceFilesDirRelativePath = path.relative(workspaceDir, tenderSourceFilesDir).replace(/\\/g, '/');
+    originalPlanMarkdownRelativePath = path.relative(workspaceDir, originalPlanMarkdownPath).replace(/\\/g, '/');
+  }
+
+  function claimLegacyProjectData(projectId) {
+    const legacyProjectId = '__legacy_global__';
+    const targetExists = db.prepare('SELECT 1 FROM technical_plan_meta WHERE project_id = ?').get(projectId);
+    const legacyExists = db.prepare('SELECT 1 FROM technical_plan_meta WHERE project_id = ?').get(legacyProjectId);
+    if (targetExists || !legacyExists) return;
+
+    const transaction = db.transaction(() => {
+      db.pragma('defer_foreign_keys = ON');
+      for (const tableName of [
+        'technical_plan_meta',
+        'technical_plan_tasks',
+        'technical_plan_bid_items',
+        'technical_plan_reference_docs',
+        'technical_plan_outline_nodes',
+        'technical_plan_content_sections',
+        'technical_plan_content_plans',
+        'technical_plan_global_fact_groups',
+      ]) {
+        db.prepare(`UPDATE ${tableName} SET project_id = ? WHERE project_id = ?`).run(projectId, legacyProjectId);
+      }
+    });
+    transaction();
+  }
+
+  function activateProject(projectId) {
+    const normalizedProjectId = normalizeProjectId(projectId || activeProjectId);
+    claimLegacyProjectData(normalizedProjectId);
+    activeProjectId = normalizedProjectId;
+    configureProjectPaths(normalizedProjectId);
+    return normalizedProjectId;
+  }
 
   function normalizeIllustrationFilePart(value) {
     return String(value || '').replace(/[^a-zA-Z0-9_-]/g, '_') || 'illustration';
@@ -530,14 +594,15 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function ensureMetaRow() {
-    const existing = db.prepare('SELECT * FROM technical_plan_meta WHERE id = 1').get();
+    activateProject(activeProjectId);
+    const existing = db.prepare('SELECT * FROM technical_plan_meta WHERE project_id = current_technical_project_id()').get();
     if (existing) return existing;
     const timestamp = now();
     db.prepare(`
-      INSERT INTO technical_plan_meta (id, workflow_kind, step, bid_analysis_mode, outline_mode, outline_expansion_mode, created_at, updated_at)
-      VALUES (1, 'technical-plan', 'document-analysis', 'key', 'aligned', 'ai-complement', @timestamp, @timestamp)
+      INSERT INTO technical_plan_meta (project_id, id, workflow_kind, step, bid_analysis_mode, outline_mode, outline_expansion_mode, created_at, updated_at)
+      VALUES (current_technical_project_id(), 1, 'technical-plan', 'document-analysis', 'key', 'aligned', 'ai-complement', @timestamp, @timestamp)
     `).run({ timestamp });
-    return db.prepare('SELECT * FROM technical_plan_meta WHERE id = 1').get();
+    return db.prepare('SELECT * FROM technical_plan_meta WHERE project_id = current_technical_project_id()').get();
   }
 
   function updateMeta(fields) {
@@ -545,7 +610,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const entries = Object.entries(fields || {}).filter(([, value]) => value !== undefined);
     if (!entries.length) return;
     const assignments = entries.map(([key]) => `${key} = @${key}`).join(', ');
-    db.prepare(`UPDATE technical_plan_meta SET ${assignments}, updated_at = @updated_at WHERE id = 1`).run({
+    db.prepare(`UPDATE technical_plan_meta SET ${assignments}, updated_at = @updated_at WHERE project_id = current_technical_project_id()`).run({
       ...Object.fromEntries(entries),
       updated_at: now(),
     });
@@ -554,7 +619,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   function resolveMarkdownPath(relativeOrAbsolutePath) {
     const value = String(relativeOrAbsolutePath || '').trim();
     if (!value) return tenderMarkdownPath;
-    return path.isAbsolute(value) ? value : path.join(path.dirname(path.dirname(tenderMarkdownPath)), value);
+    return path.isAbsolute(value) ? value : path.join(workspaceDir, value);
   }
 
   function readTenderMarkdown() {
@@ -707,13 +772,13 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function loadReferenceDocumentIds() {
-    return db.prepare('SELECT document_id FROM technical_plan_reference_docs ORDER BY sort_order ASC').all()
+    return db.prepare('SELECT document_id FROM technical_plan_reference_docs WHERE project_id = current_technical_project_id() ORDER BY sort_order ASC').all()
       .map((row) => row.document_id);
   }
 
   function replaceReferenceDocumentIds(documentIds) {
-    db.prepare('DELETE FROM technical_plan_reference_docs').run();
-    const insert = db.prepare('INSERT INTO technical_plan_reference_docs (document_id, sort_order) VALUES (@document_id, @sort_order)');
+    db.prepare('DELETE FROM technical_plan_reference_docs WHERE project_id = current_technical_project_id()').run();
+    const insert = db.prepare('INSERT INTO technical_plan_reference_docs (project_id, document_id, sort_order) VALUES (current_technical_project_id(), @document_id, @sort_order)');
     [...new Set((Array.isArray(documentIds) ? documentIds : []).map((id) => String(id || '').trim()).filter(Boolean))]
       .forEach((documentId, index) => insert.run({ document_id: documentId, sort_order: index }));
   }
@@ -723,6 +788,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     return {
       task_id: row.task_id,
       type: row.type,
+      project_id: row.project_id || activeProjectId,
       status: normalizeStatus(row.status, ['running', 'pausing', 'paused', 'success', 'error'], 'running'),
       progress: Number(row.progress || 0),
       logs: safeJsonParse(row.logs_json, []),
@@ -736,7 +802,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function saveTask(type, task) {
     if (!task) {
-      db.prepare('DELETE FROM technical_plan_tasks WHERE type = ?').run(type);
+      db.prepare('DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type = ?').run(type);
       if (type === 'bid-section-extraction') {
         updateMeta({ bid_section_extraction_status: 'idle', bid_section_extraction_error: null });
       }
@@ -744,9 +810,9 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     }
     const timestamp = now();
     db.prepare(`
-      INSERT INTO technical_plan_tasks (type, task_id, status, progress, logs_json, stats_json, error, pause_requested, started_at, updated_at)
-      VALUES (@type, @task_id, @status, @progress, @logs_json, @stats_json, @error, @pause_requested, @started_at, @updated_at)
-      ON CONFLICT(type) DO UPDATE SET
+      INSERT INTO technical_plan_tasks (project_id, type, task_id, status, progress, logs_json, stats_json, error, pause_requested, started_at, updated_at)
+      VALUES (current_technical_project_id(), @type, @task_id, @status, @progress, @logs_json, @stats_json, @error, @pause_requested, @started_at, @updated_at)
+      ON CONFLICT(project_id, type) DO UPDATE SET
         task_id = excluded.task_id,
         status = excluded.status,
         progress = excluded.progress,
@@ -777,7 +843,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function loadTasks() {
-    const rows = db.prepare('SELECT * FROM technical_plan_tasks').all();
+    const rows = db.prepare('SELECT * FROM technical_plan_tasks WHERE project_id = current_technical_project_id()').all();
     const tasks = {};
     for (const row of rows) {
       const field = taskTypeFields[row.type];
@@ -787,7 +853,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function loadBidItems() {
-    const rows = db.prepare('SELECT * FROM technical_plan_bid_items ORDER BY sort_order ASC, item_id ASC').all();
+    const rows = db.prepare('SELECT * FROM technical_plan_bid_items WHERE project_id = current_technical_project_id() ORDER BY sort_order ASC, item_id ASC').all();
     return rows.reduce((acc, row) => {
       acc[row.item_id] = {
         id: row.item_id,
@@ -814,14 +880,14 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   function saveBidItems(tasks, mode) {
     const entries = Object.entries(tasks || {});
     if (!entries.length) {
-      db.prepare('DELETE FROM technical_plan_bid_items').run();
+      db.prepare('DELETE FROM technical_plan_bid_items WHERE project_id = current_technical_project_id()').run();
       return;
     }
 
     const upsert = db.prepare(`
-      INSERT INTO technical_plan_bid_items (item_id, label, status, content, error, sort_order, updated_at)
-      VALUES (@item_id, @label, @status, @content, @error, @sort_order, @updated_at)
-      ON CONFLICT(item_id) DO UPDATE SET
+      INSERT INTO technical_plan_bid_items (project_id, item_id, label, status, content, error, sort_order, updated_at)
+      VALUES (current_technical_project_id(), @item_id, @label, @status, @content, @error, @sort_order, @updated_at)
+      ON CONFLICT(project_id, item_id) DO UPDATE SET
         label = excluded.label,
         status = excluded.status,
         content = excluded.content,
@@ -847,9 +913,9 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const label = getBidItemLabel(itemId);
     const value = String(content || '');
     db.prepare(`
-      INSERT INTO technical_plan_bid_items (item_id, label, status, content, error, sort_order, updated_at)
-      VALUES (@item_id, @label, @status, @content, NULL, @sort_order, @updated_at)
-      ON CONFLICT(item_id) DO UPDATE SET
+      INSERT INTO technical_plan_bid_items (project_id, item_id, label, status, content, error, sort_order, updated_at)
+      VALUES (current_technical_project_id(), @item_id, @label, @status, @content, NULL, @sort_order, @updated_at)
+      ON CONFLICT(project_id, item_id) DO UPDATE SET
         label = excluded.label,
         status = excluded.status,
         content = excluded.content,
@@ -874,7 +940,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function loadOutlineData(meta) {
-    const rows = db.prepare('SELECT * FROM technical_plan_outline_nodes ORDER BY level ASC, parent_node_id ASC, sort_order ASC').all();
+    const rows = db.prepare('SELECT * FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id() ORDER BY level ASC, parent_node_id ASC, sort_order ASC').all();
     if (!rows.length) return null;
 
     const map = new Map();
@@ -922,7 +988,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function saveOutlineData(outlineData) {
     if (!outlineData?.outline?.length) {
-      db.prepare('DELETE FROM technical_plan_outline_nodes').run();
+      db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
       updateMeta({ outline_project_name: null, outline_project_overview: null });
       return;
     }
@@ -931,12 +997,12 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const nextIds = new Set(rows.map((row) => row.node_id));
     const upsert = db.prepare(`
       INSERT INTO technical_plan_outline_nodes (
-        node_id, parent_node_id, sort_order, level, title, description, source_requirement_id,
+        project_id, node_id, parent_node_id, sort_order, level, title, description, source_requirement_id,
         source_requirement_title, knowledge_item_ids_json, content, created_at, updated_at
       ) VALUES (
-        @node_id, @parent_node_id, @sort_order, @level, @title, @description, @source_requirement_id,
+        current_technical_project_id(), @node_id, @parent_node_id, @sort_order, @level, @title, @description, @source_requirement_id,
         @source_requirement_title, @knowledge_item_ids_json, @content, @created_at, @updated_at
-      ) ON CONFLICT(node_id) DO UPDATE SET
+      ) ON CONFLICT(project_id, node_id) DO UPDATE SET
         parent_node_id = excluded.parent_node_id,
         sort_order = excluded.sort_order,
         level = excluded.level,
@@ -953,8 +1019,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       upsert.run({ ...row, created_at: timestamp, updated_at: timestamp });
     }
 
-    const existingIds = db.prepare('SELECT node_id FROM technical_plan_outline_nodes').all().map((row) => row.node_id);
-    const deleteNode = db.prepare('DELETE FROM technical_plan_outline_nodes WHERE node_id = ?');
+    const existingIds = db.prepare('SELECT node_id FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').all().map((row) => row.node_id);
+    const deleteNode = db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id() AND node_id = ?');
     for (const nodeId of existingIds) {
       if (!nextIds.has(nodeId)) deleteNode.run(nodeId);
     }
@@ -969,7 +1035,10 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const rows = db.prepare(`
       SELECT s.node_id, s.status, s.error, s.updated_at, n.title, n.content
       FROM technical_plan_content_sections s
-      JOIN technical_plan_outline_nodes n ON n.node_id = s.node_id
+      JOIN technical_plan_outline_nodes n
+        ON n.project_id = s.project_id
+       AND n.node_id = s.node_id
+      WHERE s.project_id = current_technical_project_id()
     `).all();
     const sections = rows.reduce((acc, row) => {
       acc[row.node_id] = {
@@ -1000,20 +1069,20 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   function saveContentSections(sections) {
     const entries = Object.entries(sections || {});
     if (!entries.length) {
-      db.prepare('DELETE FROM technical_plan_content_sections').run();
+      db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').run();
       return;
     }
 
     const nextIds = new Set(entries.map(([nodeId]) => nodeId));
     const upsert = db.prepare(`
-      INSERT INTO technical_plan_content_sections (node_id, status, error, updated_at)
-      VALUES (@node_id, @status, @error, @updated_at)
-      ON CONFLICT(node_id) DO UPDATE SET
+      INSERT INTO technical_plan_content_sections (project_id, node_id, status, error, updated_at)
+      VALUES (current_technical_project_id(), @node_id, @status, @error, @updated_at)
+      ON CONFLICT(project_id, node_id) DO UPDATE SET
         status = excluded.status,
         error = excluded.error,
         updated_at = excluded.updated_at
     `);
-    const updateContent = db.prepare('UPDATE technical_plan_outline_nodes SET content = @content, updated_at = @updated_at WHERE node_id = @node_id');
+    const updateContent = db.prepare('UPDATE technical_plan_outline_nodes SET content = @content, updated_at = @updated_at WHERE project_id = current_technical_project_id() AND node_id = @node_id');
     const timestamp = now();
     for (const [nodeId, section] of entries) {
       upsert.run({
@@ -1027,14 +1096,14 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       }
     }
 
-    const deleteSection = db.prepare('DELETE FROM technical_plan_content_sections WHERE node_id = ?');
-    for (const row of db.prepare('SELECT node_id FROM technical_plan_content_sections').all()) {
+    const deleteSection = db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id() AND node_id = ?');
+    for (const row of db.prepare('SELECT node_id FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').all()) {
       if (!nextIds.has(row.node_id)) deleteSection.run(row.node_id);
     }
   }
 
   function loadContentPlans() {
-    return db.prepare('SELECT * FROM technical_plan_content_plans').all().reduce((acc, row) => {
+    return db.prepare('SELECT * FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').all().reduce((acc, row) => {
       const storedPlan = safeJsonParse(row.plan_json, null);
       if (storedPlan?.plan && Number(storedPlan.plan_version) > 0) {
         acc[row.node_id] = {
@@ -1071,7 +1140,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function loadGlobalFacts() {
-    return db.prepare('SELECT * FROM technical_plan_global_fact_groups ORDER BY sort_order ASC, group_id ASC').all().map((row) => ({
+    return db.prepare('SELECT * FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id() ORDER BY sort_order ASC, group_id ASC').all().map((row) => ({
       id: row.group_id,
       title: row.title,
       content: row.content || '',
@@ -1081,12 +1150,12 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function replaceGlobalFacts(groups) {
     const normalized = normalizeGlobalFactGroups(groups);
-    db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
+    db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
     if (!normalized.length) return;
 
     const insert = db.prepare(`
-      INSERT INTO technical_plan_global_fact_groups (group_id, title, content, sort_order, created_at, updated_at)
-      VALUES (@group_id, @title, @content, @sort_order, @created_at, @updated_at)
+      INSERT INTO technical_plan_global_fact_groups (project_id, group_id, title, content, sort_order, created_at, updated_at)
+      VALUES (current_technical_project_id(), @group_id, @title, @content, @sort_order, @created_at, @updated_at)
     `);
     const timestamp = now();
     normalized.forEach((group, index) => insert.run({
@@ -1102,15 +1171,15 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   function saveContentPlans(plans) {
     const entries = Object.entries(plans || {}).filter(([, value]) => value?.plan && Number(value.plan_version) > 0);
     if (!entries.length) {
-      db.prepare('DELETE FROM technical_plan_content_plans').run();
+      db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').run();
       return;
     }
 
     const nextIds = new Set(entries.map(([nodeId]) => nodeId));
     const upsert = db.prepare(`
-      INSERT INTO technical_plan_content_plans (node_id, plan_json, updated_at)
-      VALUES (@node_id, @plan_json, @updated_at)
-      ON CONFLICT(node_id) DO UPDATE SET
+      INSERT INTO technical_plan_content_plans (project_id, node_id, plan_json, updated_at)
+      VALUES (current_technical_project_id(), @node_id, @plan_json, @updated_at)
+      ON CONFLICT(project_id, node_id) DO UPDATE SET
         plan_json = excluded.plan_json,
         updated_at = excluded.updated_at
     `);
@@ -1128,18 +1197,18 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       });
     }
 
-    const deletePlan = db.prepare('DELETE FROM technical_plan_content_plans WHERE node_id = ?');
-    for (const row of db.prepare('SELECT node_id FROM technical_plan_content_plans').all()) {
+    const deletePlan = db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id() AND node_id = ?');
+    for (const row of db.prepare('SELECT node_id FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').all()) {
       if (!nextIds.has(row.node_id)) deletePlan.run(row.node_id);
     }
   }
 
   function clearDownstreamFromTender() {
-    db.prepare('DELETE FROM technical_plan_tasks').run();
-    db.prepare('DELETE FROM technical_plan_bid_items').run();
-    db.prepare('DELETE FROM technical_plan_reference_docs').run();
-    db.prepare('DELETE FROM technical_plan_outline_nodes').run();
-    db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
+    db.prepare('DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_bid_items WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_reference_docs WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
     clearOriginalOutlineRuntime();
     clearTechnicalPlanMermaidCache();
     updateMeta({
@@ -1169,11 +1238,11 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function clearDownstreamFromBidSectionChange() {
-    db.prepare('DELETE FROM technical_plan_tasks').run();
-    db.prepare('DELETE FROM technical_plan_bid_items').run();
-    db.prepare('DELETE FROM technical_plan_reference_docs').run();
-    db.prepare('DELETE FROM technical_plan_outline_nodes').run();
-    db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
+    db.prepare('DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_bid_items WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_reference_docs WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
     clearOriginalOutlineRuntime();
     clearTechnicalPlanMermaidCache();
     updateMeta({
@@ -1187,20 +1256,20 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function clearContentGenerationState() {
-    db.prepare("UPDATE technical_plan_outline_nodes SET content = '', updated_at = ?").run(now());
-    db.prepare('DELETE FROM technical_plan_content_sections').run();
-    db.prepare('DELETE FROM technical_plan_content_plans').run();
-    db.prepare("DELETE FROM technical_plan_tasks WHERE type = 'content-generation'").run();
+    db.prepare("UPDATE technical_plan_outline_nodes SET content = '', updated_at = ? WHERE project_id = current_technical_project_id()").run(now());
+    db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').run();
+    db.prepare("DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type = 'content-generation'").run();
     clearTechnicalPlanMermaidCache();
     updateMeta({ content_generation_runtime_json: null, content_illustration_plan_json: null });
   }
 
   function clearDownstreamFromOriginalPlan() {
-    db.prepare("DELETE FROM technical_plan_tasks WHERE type IN ('outline-generation', 'global-facts-generation', 'content-generation')").run();
-    db.prepare('DELETE FROM technical_plan_outline_nodes').run();
-    db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
-    db.prepare('DELETE FROM technical_plan_content_sections').run();
-    db.prepare('DELETE FROM technical_plan_content_plans').run();
+    db.prepare("DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type IN ('outline-generation', 'global-facts-generation', 'content-generation')").run();
+    db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').run();
     clearOriginalOutlineRuntime();
     clearTechnicalPlanMermaidCache();
     updateMeta({
@@ -1213,7 +1282,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function assertNoTechnicalPlanTaskRunning() {
-    const row = db.prepare("SELECT type FROM technical_plan_tasks WHERE status IN ('running', 'pausing') LIMIT 1").get();
+    const row = db.prepare("SELECT type FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND status IN ('running', 'pausing') LIMIT 1").get();
     if (row) {
       throw new Error('当前有技术方案任务正在运行，请等待任务结束后再切换模式');
     }
@@ -1221,18 +1290,18 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   // 正文任务活动或暂停期间禁止手工保存，避免清空待恢复的图片计划。
   function assertContentEditingAllowed() {
-    const row = db.prepare("SELECT status FROM technical_plan_tasks WHERE type = 'content-generation' AND status IN ('running', 'pausing', 'paused') LIMIT 1").get();
+    const row = db.prepare("SELECT status FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type = 'content-generation' AND status IN ('running', 'pausing', 'paused') LIMIT 1").get();
     if (row) {
       throw new Error('当前正文生成任务正在运行或已暂停，请先完成任务再编辑正文');
     }
   }
 
   function clearWorkflowSpecificState(workflowKind) {
-    db.prepare("DELETE FROM technical_plan_tasks WHERE type IN ('outline-generation', 'global-facts-generation', 'content-generation')").run();
-    db.prepare('DELETE FROM technical_plan_content_sections').run();
-    db.prepare('DELETE FROM technical_plan_content_plans').run();
-    db.prepare('DELETE FROM technical_plan_outline_nodes').run();
-    db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
+    db.prepare("DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type IN ('outline-generation', 'global-facts-generation', 'content-generation')").run();
+    db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
     clearOriginalOutlineRuntime();
     clearTechnicalPlanMermaidCache();
     updateMeta({
@@ -1245,6 +1314,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       original_plan_markdown_chars: 0,
       original_plan_parser_label: null,
       original_plan_imported_at: null,
+      original_plan_usage: ORIGINAL_PLAN_USAGE.UNKNOWN,
       outline_project_name: null,
       outline_project_overview: null,
       content_generation_options_json: null,
@@ -1255,17 +1325,17 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function loadOutlinePersistenceSnapshot() {
     return {
-      nodes: db.prepare('SELECT node_id, content FROM technical_plan_outline_nodes').all().reduce((acc, row) => {
+      nodes: db.prepare('SELECT node_id, content FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').all().reduce((acc, row) => {
         acc[row.node_id] = { content: row.content || '' };
         return acc;
       }, {}),
-      sections: db.prepare('SELECT node_id, status, error, updated_at FROM technical_plan_content_sections').all(),
-      plans: db.prepare('SELECT node_id, plan_json, updated_at FROM technical_plan_content_plans').all(),
+      sections: db.prepare('SELECT node_id, status, error, updated_at FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').all(),
+      plans: db.prepare('SELECT node_id, plan_json, updated_at FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').all(),
     };
   }
 
   function assertOutlineMutationAllowed() {
-    const task = db.prepare("SELECT status FROM technical_plan_tasks WHERE type = 'content-generation'").get();
+    const task = db.prepare("SELECT status FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type = 'content-generation'").get();
     if (['running', 'pausing', 'paused'].includes(task?.status)) {
       throw new Error('正文生成任务正在运行或暂停中，请结束后再调整目录');
     }
@@ -1293,14 +1363,14 @@ function createTechnicalPlanStore({ app, db, fileService }) {
   }
 
   function restoreMappedContentRows({ snapshot, idMap, affectedIds, nextIds, clearAll }) {
-    db.prepare('DELETE FROM technical_plan_content_sections').run();
-    db.prepare('DELETE FROM technical_plan_content_plans').run();
+    db.prepare('DELETE FROM technical_plan_content_sections WHERE project_id = current_technical_project_id()').run();
+    db.prepare('DELETE FROM technical_plan_content_plans WHERE project_id = current_technical_project_id()').run();
 
     if (clearAll || !nextIds.size) return;
 
     const insertSection = db.prepare(`
-      INSERT INTO technical_plan_content_sections (node_id, status, error, updated_at)
-      VALUES (@node_id, @status, @error, @updated_at)
+      INSERT INTO technical_plan_content_sections (project_id, node_id, status, error, updated_at)
+      VALUES (current_technical_project_id(), @node_id, @status, @error, @updated_at)
     `);
     const seenSections = new Set();
     for (const row of snapshot.sections) {
@@ -1318,8 +1388,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     }
 
     const insertPlan = db.prepare(`
-      INSERT INTO technical_plan_content_plans (node_id, plan_json, updated_at)
-      VALUES (@node_id, @plan_json, @updated_at)
+      INSERT INTO technical_plan_content_plans (project_id, node_id, plan_json, updated_at)
+      VALUES (current_technical_project_id(), @node_id, @plan_json, @updated_at)
     `);
     const seenPlans = new Set();
     for (const row of snapshot.plans) {
@@ -1342,6 +1412,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const metaUpdates = {};
 
     if (hasOwn(partial, 'workflowKind')) metaUpdates.workflow_kind = normalizeWorkflowKind(partial.workflowKind);
+    if (hasOwn(partial, 'originalPlanUsage')) metaUpdates.original_plan_usage = normalizeOriginalPlanUsage(partial.originalPlanUsage);
     if (hasOwn(partial, 'step') && isValidStep(partial.step)) metaUpdates.step = partial.step;
     if (hasOwn(partial, 'bidAnalysisMode') && isValidBidMode(partial.bidAnalysisMode)) metaUpdates.bid_analysis_mode = partial.bidAnalysisMode;
     if (hasOwn(partial, 'bidAnalysisSelectedTaskIds')) metaUpdates.bid_analysis_selected_task_ids_json = jsonOrNull(normalizeBidAnalysisTaskIds(partial.bidAnalysisSelectedTaskIds));
@@ -1373,7 +1444,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
     if (hasOwn(partial, 'outlineData')) {
       if (partial.outlineData === null) {
-        db.prepare('DELETE FROM technical_plan_outline_nodes').run();
+        db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
         updateMeta({ outline_project_name: null, outline_project_overview: null });
       } else {
         saveOutlineData(partial.outlineData);
@@ -1384,7 +1455,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     if (hasOwn(partial, 'contentGenerationPlans')) saveContentPlans(partial.contentGenerationPlans);
   }
 
-  function loadTechnicalPlan() {
+  function loadTechnicalPlan(projectId) {
+    activateProject(projectId);
     let meta = ensureMetaRow();
     if (cleanupLegacyPendingTenderState(meta)) {
       meta = ensureMetaRow();
@@ -1426,11 +1498,13 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
     return {
       ...initialState,
+      projectId: activeProjectId,
       workflowKind: normalizeWorkflowKind(meta.workflow_kind),
       step: isValidStep(meta.step) ? meta.step : 'document-analysis',
       tenderFile,
       tenderFiles,
       originalPlanFile,
+      originalPlanUsage: normalizeOriginalPlanUsage(meta.original_plan_usage),
       projectOverview: bidAnalysisTasks.projectOverview?.status === 'success' ? bidAnalysisTasks.projectOverview.content : '',
       techRequirements: bidAnalysisTasks.techRequirements?.status === 'success' ? bidAnalysisTasks.techRequirements.content : '',
       bidAnalysisMode,
@@ -1476,6 +1550,10 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function setWorkflowKind(workflowKind) {
     return updateTechnicalPlan({ workflowKind: normalizeWorkflowKind(workflowKind) });
+  }
+
+  function setOriginalPlanUsage(originalPlanUsage) {
+    return updateTechnicalPlan({ originalPlanUsage: normalizeOriginalPlanUsage(originalPlanUsage) });
   }
 
   function switchWorkflowKind(workflowKind) {
@@ -1588,7 +1666,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       const nextIds = new Set(rows.map((row) => row.node_id));
       restoreMappedContentRows({ snapshot, idMap, affectedIds, nextIds, clearAll });
       if (invalidatesContentTask) {
-        db.prepare("DELETE FROM technical_plan_tasks WHERE type = 'content-generation'").run();
+        db.prepare("DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id() AND type = 'content-generation'").run();
         clearTechnicalPlanMermaidCache();
         updateMeta({ content_generation_runtime_json: null });
       }
@@ -1625,14 +1703,14 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const transaction = db.transaction(() => {
       assertContentEditingAllowed();
       const timestamp = now();
-      const node = db.prepare('SELECT node_id, title FROM technical_plan_outline_nodes WHERE node_id = ?').get(nodeId);
+      const node = db.prepare('SELECT node_id, title FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id() AND node_id = ?').get(nodeId);
       if (!node) throw new Error('当前目录中未找到该章节');
       const nextContent = String(content || '');
-      db.prepare('UPDATE technical_plan_outline_nodes SET content = ?, updated_at = ? WHERE node_id = ?').run(nextContent, timestamp, nodeId);
+      db.prepare('UPDATE technical_plan_outline_nodes SET content = ?, updated_at = ? WHERE project_id = current_technical_project_id() AND node_id = ?').run(nextContent, timestamp, nodeId);
       db.prepare(`
-        INSERT INTO technical_plan_content_sections (node_id, status, error, updated_at)
-        VALUES (?, ?, NULL, ?)
-        ON CONFLICT(node_id) DO UPDATE SET status = excluded.status, error = NULL, updated_at = excluded.updated_at
+        INSERT INTO technical_plan_content_sections (project_id, node_id, status, error, updated_at)
+        VALUES (current_technical_project_id(), ?, ?, NULL, ?)
+        ON CONFLICT(project_id, node_id) DO UPDATE SET status = excluded.status, error = NULL, updated_at = excluded.updated_at
       `).run(nodeId, nextContent.trim() ? 'success' : 'idle', timestamp);
       updateMeta({ content_illustration_plan_json: null });
     });
@@ -1684,7 +1762,13 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     });
   }
 
-  async function importOriginalPlanDocument() {
+  async function importOriginalPlanDocument(originalPlanUsage) {
+    const usage = normalizeOriginalPlanUsage(originalPlanUsage);
+    if (usage !== ORIGINAL_PLAN_USAGE.SAME_PROJECT) {
+      throw new Error(usage === ORIGINAL_PLAN_USAGE.CROSS_PROJECT
+        ? '跨项目历史标书请在标书编制工作台中按“历史参考”上传，不能作为本项目原方案恢复。'
+        : '请先确认该原方案属于当前同一项目。');
+    }
     const importer = fileService?.importTechnicalPlanDocument || fileService?.importDocument;
     if (!importer) {
       throw new Error('文件导入服务尚未初始化');
@@ -1722,6 +1806,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
           original_plan_markdown_chars: markdown.length,
           original_plan_parser_label: parserLabel || null,
           original_plan_imported_at: timestamp,
+          original_plan_usage: usage,
         });
         clearDownstreamFromOriginalPlan();
       });
@@ -1818,12 +1903,12 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     cleanupPendingTenderSelection();
     const workflowKind = normalizeWorkflowKind(ensureMetaRow().workflow_kind);
     const transaction = db.transaction(() => {
-      db.prepare('DELETE FROM technical_plan_tasks').run();
-      db.prepare('DELETE FROM technical_plan_bid_items').run();
-      db.prepare('DELETE FROM technical_plan_reference_docs').run();
-      db.prepare('DELETE FROM technical_plan_outline_nodes').run();
-      db.prepare('DELETE FROM technical_plan_global_fact_groups').run();
-      db.prepare('DELETE FROM technical_plan_meta').run();
+      db.prepare('DELETE FROM technical_plan_tasks WHERE project_id = current_technical_project_id()').run();
+      db.prepare('DELETE FROM technical_plan_bid_items WHERE project_id = current_technical_project_id()').run();
+      db.prepare('DELETE FROM technical_plan_reference_docs WHERE project_id = current_technical_project_id()').run();
+      db.prepare('DELETE FROM technical_plan_outline_nodes WHERE project_id = current_technical_project_id()').run();
+      db.prepare('DELETE FROM technical_plan_global_fact_groups WHERE project_id = current_technical_project_id()').run();
+      db.prepare('DELETE FROM technical_plan_meta WHERE project_id = current_technical_project_id()').run();
       ensureMetaRow();
       updateMeta({ workflow_kind: workflowKind });
     });
@@ -1845,7 +1930,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     return { success: true, message: '技术方案缓存已清空', state: loadTechnicalPlan() };
   }
 
-  return {
+  const publicApi = {
     loadTechnicalPlan,
     updateTechnicalPlan,
     clearMermaidCache: clearTechnicalPlanMermaidCache,
@@ -1868,6 +1953,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     clearOriginalOutlineRuntime,
     updateStep,
     setWorkflowKind,
+    setOriginalPlanUsage,
     switchWorkflowKind,
     saveBidAnalysisConfig,
     saveOutlineConfig,
@@ -1878,6 +1964,21 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     saveContentGenerationOptions,
     saveChapterContent,
   };
+
+  publicApi.forProject = (projectId) => {
+    const scopedProjectId = normalizeProjectId(projectId);
+    const scopedApi = { projectId: scopedProjectId };
+    for (const [name, method] of Object.entries(publicApi)) {
+      if (name === 'forProject' || typeof method !== 'function') continue;
+      scopedApi[name] = (...args) => {
+        activateProject(scopedProjectId);
+        return name === 'loadTechnicalPlan' ? method() : method(...args);
+      };
+    }
+    return scopedApi;
+  };
+
+  return publicApi;
 }
 
 module.exports = {
