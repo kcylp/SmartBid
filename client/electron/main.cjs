@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { registerIpcHandlers } = require('./ipc/index.cjs');
 const { setupAutoUpdate, checkAndDownloadUpdate, triggerUpdateDownload, quitAndInstall, getLatestVersion, getUpdateDownloadUrl } = require('./services/updateService.cjs');
 const { getConfigFilePath, getGeneratedImagesDir, getGpuStartupProbePath, getImageLibraryDir, getImportedImagesDir } = require('./utils/paths.cjs');
+const { applySmokeUserDataOverride, registerStartupReadyProbe } = require('./utils/startupReadyProbe.cjs');
 
 const rendererUrl = process.env.ELECTRON_RENDERER_URL;
 const iconPath = path.join(__dirname, '../assets/icon.ico');
@@ -17,6 +18,8 @@ let developerTokenStatsWindow = null;
 let services = null;
 let closeBeforeQuitStarted = false;
 let quitAfterClose = false;
+
+applySmokeUserDataOverride({ app });
 
 function hasProcessArg(name) {
   return process.argv.some((arg) => arg === name || arg.startsWith(`${name}=`));
@@ -332,6 +335,7 @@ function createMainWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  registerStartupReadyProbe({ app, mainWindow });
 
   if (rendererUrl) {
     mainWindow.loadURL(rendererUrl);
