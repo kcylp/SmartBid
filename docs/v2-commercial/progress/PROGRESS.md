@@ -185,7 +185,7 @@ Work checklist:
 - [x] A2 neutral `brandService` defaults and product-identity tests.
 - [x] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
 - [x] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
-- [ ] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
+- [x] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
 - [ ] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
 - [ ] M-1 Chinese numbered paragraph false-heading prevention.
 - [ ] M-2 introduction-before-first-heading preservation.
@@ -260,3 +260,16 @@ Evidence (2026-07-24):
 - Initialization now saves the platform brand before creating the first administrator; Settings and Platform Admin share one brand editor with identity, colors, footer, Logo, preview, module toggles, save, and reset flows.
 - Legacy `tenant:*` brand IPC and `window.citichic` remain compatible; the preferred renderer API is `window.smartbid.brand`.
 - `npx tsc --noEmit`, `npx vite build`, production CommonJS syntax checks, and `git diff --check` passed. The build still contained legacy company/payment assets scheduled for A5/A6 removal. Native modules were not rebuilt during A4; the retained state is Electron 41.10.2 / ABI 145.
+
+
+### A5 Inverse Branding Gate
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: importing the previous verifier immediately executed stale CITICHIC identity assertions and failed on the new `smartbid-client` package identity.
+- GREEN: verifier behavior tests passed 3/3, covering deterministic file/line/column diagnostics, LICENSE/NOTICE source and `extraResources` mappings, and longest-match deduplication for overlapping legacy names.
+- The command now scans `src/`, `electron/`, an existing `dist/`, `package.json`, and payment-like asset filenames while excluding compatibility identifiers and test fixtures that intentionally contain forbidden strings.
+- The retained public update repository `kcylp/CITICHIC-Bid-Client` remains explicitly allowed by product decision; release identity must otherwise be neutral SmartBid.
+- Real-project `node scripts/verify-branding.cjs` currently exits 1 with 12 actionable A6 findings in the old support/payment UI, payment asset, and stale `dist`; this is the intended inverse gate before A6 cleanup.
+- Syntax checks and `git diff --check` passed. Native modules were not used; retained release target remains Electron 41.10.2 / ABI 145.
