@@ -1518,6 +1518,45 @@ function backupDatabaseFiles(db, databasePath, onStatus) {
   copyIfExists(`${databasePath}-shm`, `${databasePath}-shm.${suffix}`);
 }
 
+function runMigrationBatch(db, {
+  currentVersion,
+  targetVersion,
+  migrationList,
+  onStatus,
+  ensureHealth = ensureWorkspaceSchemaHealth,
+}) {
+  const pendingMigrations = migrationList
+    .filter((item) => item.version > currentVersion && item.version <= targetVersion)
+    .sort((a, b) => a.version - b.version);
+  let activeMigration = null;
+
+  const runBatch = db.transaction(() => {
+    for (const migration of pendingMigrations) {
+      activeMigration = migration;
+      ensureHealth(db, migration.version - 1, onStatus);
+      emitDatabaseStatus(onStatus, {
+        phase: 'upgrading',
+        message: `正在升级本地数据库（v${migration.version}）`,
+        currentVersion,
+        targetVersion: migration.version,
+        migrationVersion: migration.version,
+        migrationDescription: migration.description,
+      });
+      migration.up(db);
+      ensureHealth(db, migration.version, onStatus);
+      db.pragma(`user_version = ${migration.version}`);
+    }
+    ensureHealth(db, targetVersion, onStatus);
+  });
+
+  try {
+    runBatch();
+  } catch (error) {
+    if (!activeMigration) throw error;
+    throw new Error(`数据库升级失败（v${activeMigration.version} ${activeMigration.description}）：${error.message || String(error)}`);
+  }
+}
+
 function applyMigrations(db, databasePath, onStatus) {
   const currentVersion = Number(db.pragma('user_version', { simple: true }) || 0);
   if (currentVersion > schemaVersion) {
@@ -1532,30 +1571,12 @@ function applyMigrations(db, databasePath, onStatus) {
     backupDatabaseFiles(db, databasePath, onStatus);
   }
 
-  const runMigration = db.transaction((migration) => {
-    migration.up(db);
-    db.pragma(`user_version = ${migration.version}`);
+  runMigrationBatch(db, {
+    currentVersion,
+    targetVersion: schemaVersion,
+    migrationList: migrations,
+    onStatus,
   });
-
-  for (const migration of migrations.filter((item) => item.version > currentVersion).sort((a, b) => a.version - b.version)) {
-    try {
-      ensureWorkspaceSchemaHealth(db, migration.version - 1, onStatus);
-      emitDatabaseStatus(onStatus, {
-        phase: 'upgrading',
-        message: `正在升级本地数据库（v${migration.version}）`,
-        currentVersion,
-        targetVersion: migration.version,
-        migrationVersion: migration.version,
-        migrationDescription: migration.description,
-      });
-      runMigration(migration);
-      ensureWorkspaceSchemaHealth(db, migration.version, onStatus);
-    } catch (error) {
-      throw new Error(`数据库升级失败（v${migration.version} ${migration.description}）：${error.message || String(error)}`);
-    }
-  }
-
-  ensureWorkspaceSchemaHealth(db, schemaVersion, onStatus);
 }
 
 function createSqliteDatabase(app, options = {}) {
@@ -1586,5 +1607,6 @@ function createSqliteDatabase(app, options = {}) {
 
 module.exports = {
   createSqliteDatabase,
+  runMigrationBatch,
   schemaVersion,
 };
