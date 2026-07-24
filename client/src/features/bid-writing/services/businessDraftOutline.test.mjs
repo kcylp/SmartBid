@@ -66,6 +66,22 @@ test('falls back to Chinese numbering only when at least two top-level sections 
   assert.equal(result.outline[1].id, '2');
 });
 
+test('keeps numbered factual lists as body content during Chinese numbering fallback', () => {
+  const result = buildBusinessDraftOutline([
+    '一、履约安排',
+    '（一）工期承诺',
+    '1. 工期 90 天',
+    '2. 质保期 24 个月',
+    '二、报价说明',
+    '报价正文。',
+  ].join('\n'), '商务标');
+
+  assert.equal(result.strategy, 'chinese-numbering');
+  assert.equal(result.outline[0].children?.[0].title, '工期承诺');
+  assert.equal(result.outline[0].children?.[0].children, undefined);
+  assert.equal(result.outline[0].children?.[0].content, '1. 工期 90 天\n2. 质保期 24 个月');
+});
+
 test('uses one chapter and returns the required UI warning when no structure exists', () => {
   const result = buildBusinessDraftOutline('这是没有章节标题的完整商务标草稿。', '商务标文件');
 

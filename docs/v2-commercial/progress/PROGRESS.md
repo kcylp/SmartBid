@@ -287,3 +287,12 @@ Evidence (2026-07-24):
 - L-2 is closed: missing version data renders the stable Chinese fallback `版本信息暂不可用` instead of a loading ellipsis.
 - `npx tsc --noEmit`, `npx vite build`, all production CommonJS `node --check` checks, and `git diff --check` passed. Vite retains only the existing chunk-size warning.
 - No native rebuild was performed during A6; the retained release target remains Electron 41.10.2 / ABI 145.
+
+### M-1 Numbered List Classification
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: Chinese-numbering fallback promoted `1. 工期 90 天` and `2. 质保期 24 个月` into empty level-three headings; the focused parser suite failed 1/6 on the new factual-list regression.
+- GREEN: Arabic-number heading detection now rejects overlong, sentence-terminated, and inline quantitative fact rows while retaining concise structural headings such as `1. 交付期限`.
+- Focused parser suite passed 6/6, `npx tsc --noEmit` passed, and `git diff --check` reported no whitespace errors.

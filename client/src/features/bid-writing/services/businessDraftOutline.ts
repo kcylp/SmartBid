@@ -116,6 +116,14 @@ function parseMarkdown(draft: string): OutlineItem[] | null {
   return finalizeHeadings(roots);
 }
 
+function isLikelyArabicNumberHeading(title: string): boolean {
+  const normalized = title.trim();
+  if (!normalized || normalized.length > 40) return false;
+  if (/[。！？；：，,!?;:]$/.test(normalized)) return false;
+  if (/\d+(?:\.\d+)?\s*(?:天|日|个月|月|年|小时|分钟|秒|元|万元|亿元|%|％|台|套|项|人|个|米|公里|吨|公斤|次|页|份|家|组|批|周)(?=$|[\s，,。；;])/u.test(normalized)) return false;
+  return true;
+}
+
 function chineseHeading(line: string): HeadingMatch | null {
   let match = line.match(new RegExp('^\\s*([' + CHINESE_NUMERAL + ']+)[、.．]\\s*(.+?)\\s*$'));
   if (match) return { level: 1, title: match[2].trim() };
@@ -124,7 +132,10 @@ function chineseHeading(line: string): HeadingMatch | null {
   if (match) return { level: 2, title: match[2].trim() };
 
   match = line.match(/^\s*(\d+)[.．、]\s*(.+?)\s*$/);
-  if (match) return { level: 3, title: match[2].trim() };
+  if (match) {
+    const title = match[2].trim();
+    if (isLikelyArabicNumberHeading(title)) return { level: 3, title };
+  }
 
   match = line.match(/^\s*[（(](\d+)[）)]\s*(.+?)\s*$/);
   if (match) return { level: 4, title: match[2].trim() };
