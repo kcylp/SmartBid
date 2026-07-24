@@ -186,14 +186,14 @@ Work checklist:
 - [x] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
 - [x] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
 - [x] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
-- [ ] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
-- [ ] M-1 Chinese numbered paragraph false-heading prevention.
-- [ ] M-2 introduction-before-first-heading preservation.
-- [ ] M-3 `export:open-file` allowed-root enforcement, including UNC/absolute path denial.
-- [ ] M-4 strengthen IPC catalog tests for out-of-catalog literals and duplicate runtime registrations.
+- [x] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
+- [x] M-1 Chinese numbered paragraph false-heading prevention.
+- [x] M-2 introduction-before-first-heading preservation.
+- [x] M-3 `export:open-file` allowed-root enforcement, including UNC/absolute path denial.
+- [x] M-4 strengthen IPC catalog tests for out-of-catalog literals and duplicate runtime registrations.
 - [x] M-5 direct `@electron/rebuild` devDependency (closed in M0).
 - [x] M-6 fixed-clock `validateSession` +/-1 ms boundaries (closed in M0).
-- [ ] M-7 migration rollback retry and real schema 0 -> 21 coverage.
+- [x] M-7 migration rollback retry and real schema 0 -> 21 coverage.
 - [ ] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
 - [x] M-9 task-scoped commits (M1 process rule active).
 - [ ] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
@@ -329,3 +329,14 @@ Evidence (2026-07-24):
 - Duplicate `ipcMain.on` registrations are checked per source file. A repeated listener is permitted only when that file explicitly calls `removeAllListeners(IPC_CHANNELS.<KEY>)`, preserving the intentional `TASKS_SUBSCRIBE` placeholder-to-runtime lifecycle replacement without a global allowlist.
 - The focused consistency suite passed 2/2, executable IPC boundary coverage passed 4/4, `node --check scripts/ipc-channel-consistency.test.cjs` passed, and `git diff --check` reported no whitespace errors.
 - No native rebuild was performed; retained release target remains Electron 41.10.2 / ABI 145.
+
+### M-7 Migration Recovery and Full Schema Coverage
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- Root-cause probe showed the production transaction already supports recovery: the first injected v3 failure rolled back both DDL steps and kept `user_version = 1`; rerunning the same migration list on the same connection completed at v3. This item was a missing-coverage risk, so production migration code was intentionally left unchanged.
+- Added a regression that performs the failed attempt and retry on one real in-memory better-sqlite3 connection, proving no migration artifacts survive rollback and both tables exist after retry.
+- Added a real on-disk empty database path that starts at `user_version = 0`, runs `createSqliteDatabase` through the actual migration and schema-health functions, reaches schema 21, and verifies representative tables and columns from v1-v21 including project isolation and removal of the legacy illustration column.
+- The focused migration suite passed 4/4 and the existing technical-plan isolation suite passed 2/2; `node --check electron/services/sqliteMigrationBatch.test.cjs` and `git diff --check` passed.
+- Tests ran after `npm run rebuild:node` on Node 24.14.0 / ABI 137. Native modules must be switched back to Electron 41.10.2 / ABI 145 before packaged verification.
