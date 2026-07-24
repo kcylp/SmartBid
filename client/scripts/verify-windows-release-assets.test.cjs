@@ -126,6 +126,23 @@ test('derives Windows assets from build.artifactName', async (t) => {
   assert.equal(path.basename(result.zipPath), 'SmartBid-1.1.0-win-x64.zip');
 });
 
+test('accepts current assets when preserved historical release files coexist', async (t) => {
+  const fixture = await createFixture(t, { packageVersion: '1.1.0' });
+  fs.writeFileSync(path.join(fixture.releaseDir, 'CITICHIC-Bid-1.0.2-win-x64.exe'), 'historical installer');
+  fs.writeFileSync(path.join(fixture.releaseDir, 'CITICHIC-Bid-1.0.2-win-x64.exe.blockmap'), 'historical blockmap');
+  fs.writeFileSync(path.join(fixture.releaseDir, 'CITICHIC-Bid-1.0.2-win-x64.zip'), 'historical portable archive');
+
+  const verifyWindowsReleaseAssets = loadVerifier();
+  const result = verifyWindowsReleaseAssets({
+    releaseDir: fixture.releaseDir,
+    packageJsonPath: fixture.packageJsonPath,
+    tagName: 'v' + fixture.packageVersion,
+  });
+
+  assert.equal(path.basename(result.installerPath), fixture.installerName);
+  assert.equal(path.basename(result.zipPath), fixture.zipName);
+});
+
 test('falls back to build.productName when artifactName is absent', async (t) => {
   const fixture = await createFixture(t, { artifactName: '' });
   const verifyWindowsReleaseAssets = loadVerifier();

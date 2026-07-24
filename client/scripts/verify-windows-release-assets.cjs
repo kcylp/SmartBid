@@ -64,14 +64,10 @@ function renderArtifactName(packageJson, ext) {
   return rendered;
 }
 
-function assertSingleMatchingAsset(releaseDir, matcher, description, expectedName) {
-  const matches = fs.readdirSync(releaseDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && matcher.test(entry.name))
-    .map((entry) => entry.name);
-  if (matches.length !== 1 || matches[0] !== expectedName) {
-    throw new Error(description + ' must be exactly ' + expectedName + '; found: ' + (matches.join(', ') || '(none)'));
-  }
-  return path.join(releaseDir, expectedName);
+function assertExpectedAsset(releaseDir, expectedName, description) {
+  const assetPath = path.join(releaseDir, expectedName);
+  assertFile(assetPath, description);
+  return assetPath;
 }
 
 function normalizeZipEntry(entryName) {
@@ -168,9 +164,9 @@ function verifyWindowsReleaseAssets(options = {}) {
   const installerName = renderArtifactName(packageJson, 'exe');
   const zipName = renderArtifactName(packageJson, 'zip');
   const blockmapName = installerName + '.blockmap';
-  const installerPath = assertSingleMatchingAsset(releaseDir, /-win-x64\.exe$/i, 'Windows NSIS installer', installerName);
-  const zipPath = assertSingleMatchingAsset(releaseDir, /-win-x64\.zip$/i, 'Windows portable ZIP', zipName);
-  const blockmapPath = assertSingleMatchingAsset(releaseDir, /-win-x64\.exe\.blockmap$/i, 'Windows installer blockmap', blockmapName);
+  const installerPath = assertExpectedAsset(releaseDir, installerName, 'Windows NSIS installer');
+  const zipPath = assertExpectedAsset(releaseDir, zipName, 'Windows portable ZIP');
+  const blockmapPath = assertExpectedAsset(releaseDir, blockmapName, 'Windows installer blockmap');
   const latestPath = path.join(releaseDir, 'latest.yml');
   assertFile(latestPath, 'latest.yml');
 
