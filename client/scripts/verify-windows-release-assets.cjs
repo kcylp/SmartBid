@@ -35,6 +35,35 @@ function assertFile(filePath, description) {
   }
 }
 
+function renderArtifactName(packageJson, ext) {
+  const build = packageJson.build && typeof packageJson.build === 'object' ? packageJson.build : {};
+  const version = String(packageJson.version || '').trim();
+  const productName = String(build.productName || packageJson.productName || '').trim();
+  const packageName = String(packageJson.name || '').trim();
+  const template = String(build.artifactName || '').trim()
+    || (productName ? '${productName}-${version}-${os}-${arch}.${ext}' : '');
+  if (!template) {
+    throw new Error('package.json build.artifactName is missing and build.productName cannot provide a fallback');
+  }
+
+  const values = { version, os: 'win', arch: 'x64', ext, productName, name: packageName };
+  const rendered = template.replace(/\$\{([^}]+)\}/g, (_match, key) => {
+    if (!Object.prototype.hasOwnProperty.call(values, key)) {
+      throw new Error('Unsupported build.artifactName variable: ' + key);
+    }
+    const value = values[key];
+    if (!value) throw new Error('build.artifactName variable has no value: ' + key);
+    return value;
+  });
+  if (/\$\{[^}]+\}/.test(rendered)) {
+    throw new Error('build.artifactName contains an unresolved variable: ' + rendered);
+  }
+  if (!rendered || path.basename(rendered) !== rendered) {
+    throw new Error('build.artifactName must render to a file name: ' + rendered);
+  }
+  return rendered;
+}
+
 function assertSingleMatchingAsset(releaseDir, matcher, description, expectedName) {
   const matches = fs.readdirSync(releaseDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && matcher.test(entry.name))
@@ -136,9 +165,8 @@ function verifyWindowsReleaseAssets(options = {}) {
     throw new Error('Release tag must exactly match package version: expected v' + version + ', found ' + (tagName || '(empty)'));
   }
 
-  const artifactBase = 'CITICHIC-Bid-' + version + '-win-x64';
-  const installerName = artifactBase + '.exe';
-  const zipName = artifactBase + '.zip';
+  const installerName = renderArtifactName(packageJson, 'exe');
+  const zipName = renderArtifactName(packageJson, 'zip');
   const blockmapName = installerName + '.blockmap';
   const installerPath = assertSingleMatchingAsset(releaseDir, /-win-x64\.exe$/i, 'Windows NSIS installer', installerName);
   const zipPath = assertSingleMatchingAsset(releaseDir, /-win-x64\.zip$/i, 'Windows portable ZIP', zipName);
@@ -155,7 +183,7 @@ function verifyWindowsReleaseAssets(options = {}) {
     sha512: installerSha512,
   });
 
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-windows-release-'));
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-windows-release-'));
   try {
     const zipExtractRoot = path.join(tempRoot, 'zip');
     const asarExtractRoot = path.join(tempRoot, 'asar');

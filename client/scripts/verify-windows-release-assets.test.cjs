@@ -9,6 +9,7 @@ const asar = require('@electron/asar');
 const yaml = require('js-yaml');
 
 const VERIFIER_PATH = path.join(__dirname, 'verify-windows-release-assets.cjs');
+const DEFAULT_ARTIFACT_NAME = 'SmartBid-${version}-${os}-${arch}.${ext}';
 
 function loadVerifier() {
   assert.ok(fs.existsSync(VERIFIER_PATH), 'Windows release verifier must exist');
@@ -24,10 +25,18 @@ async function createFixture(t, options = {}) {
   fs.mkdirSync(releaseDir, { recursive: true });
   fs.mkdirSync(asarSource, { recursive: true });
 
-  const packageVersion = '1.0.2';
-  const artifactBase = 'CITICHIC-Bid-' + packageVersion + '-win-x64';
-  const installerName = artifactBase + '.exe';
-  const zipName = artifactBase + '.zip';
+  const packageVersion = options.packageVersion || '1.0.2';
+  const productName = options.productName || 'SmartBid';
+  const artifactName = options.artifactName === undefined ? DEFAULT_ARTIFACT_NAME : options.artifactName;
+  const fixtureTemplate = options.fixtureTemplate || artifactName || '${productName}-${version}-${os}-${arch}.${ext}';
+  const renderFixtureName = (ext) => fixtureTemplate
+    .replace(/\$\{version\}/g, packageVersion)
+    .replace(/\$\{os\}/g, 'win')
+    .replace(/\$\{arch\}/g, 'x64')
+    .replace(/\$\{ext\}/g, ext)
+    .replace(/\$\{productName\}/g, productName);
+  const installerName = renderFixtureName('exe');
+  const zipName = renderFixtureName('zip');
   const installerBytes = Buffer.from(options.installerContent || 'test NSIS installer bytes');
   const installerPath = path.join(releaseDir, installerName);
   fs.writeFileSync(installerPath, installerBytes);
@@ -80,7 +89,13 @@ async function createFixture(t, options = {}) {
   fs.writeFileSync(path.join(releaseDir, 'latest.yml'), yaml.dump(latest), 'utf8');
 
   const packageJsonPath = path.join(root, 'package.json');
-  fs.writeFileSync(packageJsonPath, JSON.stringify({ version: packageVersion }), 'utf8');
+  fs.writeFileSync(packageJsonPath, JSON.stringify({
+    version: packageVersion,
+    build: {
+      productName,
+      ...(artifactName ? { artifactName } : {}),
+    },
+  }), 'utf8');
   return { releaseDir, packageJsonPath, installerName, zipName, packageVersion };
 }
 
@@ -96,6 +111,32 @@ test('accepts a complete Windows x64 release and validates its manifest', async 
   assert.equal(result.version, fixture.packageVersion);
   assert.equal(path.basename(result.installerPath), fixture.installerName);
   assert.equal(path.basename(result.zipPath), fixture.zipName);
+});
+
+test('derives Windows assets from build.artifactName', async (t) => {
+  const fixture = await createFixture(t, { packageVersion: '1.1.0' });
+  const verifyWindowsReleaseAssets = loadVerifier();
+  const result = verifyWindowsReleaseAssets({
+    releaseDir: fixture.releaseDir,
+    packageJsonPath: fixture.packageJsonPath,
+    tagName: 'v' + fixture.packageVersion,
+  });
+
+  assert.equal(path.basename(result.installerPath), 'SmartBid-1.1.0-win-x64.exe');
+  assert.equal(path.basename(result.zipPath), 'SmartBid-1.1.0-win-x64.zip');
+});
+
+test('falls back to build.productName when artifactName is absent', async (t) => {
+  const fixture = await createFixture(t, { artifactName: '' });
+  const verifyWindowsReleaseAssets = loadVerifier();
+  const result = verifyWindowsReleaseAssets({
+    releaseDir: fixture.releaseDir,
+    packageJsonPath: fixture.packageJsonPath,
+    tagName: 'v' + fixture.packageVersion,
+  });
+
+  assert.equal(path.basename(result.installerPath), 'SmartBid-1.0.2-win-x64.exe');
+  assert.equal(path.basename(result.zipPath), 'SmartBid-1.0.2-win-x64.zip');
 });
 
 const requiredReleaseAssets = [
