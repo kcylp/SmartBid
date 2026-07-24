@@ -1,27 +1,28 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import type { SectionId } from '../shared/types/navigation';
 import { getAppMenuItemById, isSectionEnabled } from './menuConfig';
 import { useBrand } from '../features/platform/brandContext';
 import SecondaryMenuPage from '../shared/ui/SecondaryMenuPage';
 import RouteErrorBoundary from '../shared/ui/RouteErrorBoundary';
+import { createRetryableLazyRoute } from './retryableLazyRoute.mjs';
 
 // 路由级页面按需加载，避免首屏打包成单一巨型 index chunk（B-1 代码分割）。
 // SecondaryMenuPage 体积极小且用于父级菜单渲染，保持同步加载。
-const BidOpportunityPage = lazy(() => import('../features/bid-opportunity/pages/BidOpportunityPage'));
-const BusinessBidPage = lazy(() => import('../features/business-bid/pages/BusinessBidPage'));
-const ContentExpansionReplaceTestPage = lazy(() => import('../features/developer/pages/ContentExpansionReplaceTestPage'));
-const OpenCodeAgentTestPage = lazy(() => import('../features/developer/pages/OpenCodeAgentTestPage'));
-const DeveloperTestPage = lazy(() => import('../features/developer/pages/DeveloperTestPage'));
-const ExportFormatPage = lazy(() => import('../features/export-format/pages/ExportFormatPage'));
-const MyTemplatesPage = lazy(() => import('../features/export-format/pages/MyTemplatesPage'));
-const DuplicateCheckPage = lazy(() => import('../features/duplicate-check/pages/DuplicateCheckPage'));
-const KnowledgeBasePage = lazy(() => import('../features/knowledge-base/pages/KnowledgeBasePage'));
-const ImageKnowledgeBasePage = lazy(() => import('../features/image-knowledge-base/pages/ImageKnowledgeBasePage'));
-const AiEvaluationPage = lazy(() => import('../features/ai-evaluation/pages/AiEvaluationPage'));
-const RejectionCheckPage = lazy(() => import('../features/rejection-check/pages/RejectionCheckPage'));
-const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage'));
-const PlatformAdminPage = lazy(() => import('../features/platform/pages/PlatformAdminPage'));
-const TechnicalPlanHome = lazy(() => import('../features/technical-plan/pages/TechnicalPlanHome'));
+const BidOpportunityRoute = createRetryableLazyRoute(() => import('../features/bid-opportunity/pages/BidOpportunityPage'));
+const BusinessBidRoute = createRetryableLazyRoute(() => import('../features/business-bid/pages/BusinessBidPage'));
+const ContentExpansionReplaceTestRoute = createRetryableLazyRoute(() => import('../features/developer/pages/ContentExpansionReplaceTestPage'));
+const OpenCodeAgentTestRoute = createRetryableLazyRoute(() => import('../features/developer/pages/OpenCodeAgentTestPage'));
+const DeveloperTestRoute = createRetryableLazyRoute(() => import('../features/developer/pages/DeveloperTestPage'));
+const ExportFormatRoute = createRetryableLazyRoute(() => import('../features/export-format/pages/ExportFormatPage'));
+const MyTemplatesRoute = createRetryableLazyRoute(() => import('../features/export-format/pages/MyTemplatesPage'));
+const DuplicateCheckRoute = createRetryableLazyRoute(() => import('../features/duplicate-check/pages/DuplicateCheckPage'));
+const KnowledgeBaseRoute = createRetryableLazyRoute(() => import('../features/knowledge-base/pages/KnowledgeBasePage'));
+const ImageKnowledgeBaseRoute = createRetryableLazyRoute(() => import('../features/image-knowledge-base/pages/ImageKnowledgeBasePage'));
+const AiEvaluationRoute = createRetryableLazyRoute(() => import('../features/ai-evaluation/pages/AiEvaluationPage'));
+const RejectionCheckRoute = createRetryableLazyRoute(() => import('../features/rejection-check/pages/RejectionCheckPage'));
+const SettingsRoute = createRetryableLazyRoute(() => import('../features/settings/pages/SettingsPage'));
+const PlatformAdminRoute = createRetryableLazyRoute(() => import('../features/platform/pages/PlatformAdminPage'));
+const TechnicalPlanHomeRoute = createRetryableLazyRoute(() => import('../features/technical-plan/pages/TechnicalPlanHome'));
 
 interface AppRouterProps {
   activeSection: SectionId;
@@ -37,6 +38,7 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
   const activeMenuItem = getAppMenuItemById(activeSection, developerMode, modules);
   const sectionEnabled = isSectionEnabled(activeSection, developerMode, modules);
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [routeLoadAttempt, setRouteLoadAttempt] = useState(0);
 
   useEffect(() => {
     if (activeSection !== 'my-templates') {
@@ -63,40 +65,74 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
 
   const renderPage = () => {
     switch (activeSection) {
-      case 'technical-plan':
-        return <TechnicalPlanHome workflowKind="technical-plan" registerLeaveGuard={registerLeaveGuard} onSectionChange={onSectionChange} />;
-      case 'existing-plan-expansion':
-        return <TechnicalPlanHome workflowKind="existing-plan-expansion" registerLeaveGuard={registerLeaveGuard} onSectionChange={onSectionChange} />;
-      case 'business-bid':
-        return <BusinessBidPage />;
-      case 'document-knowledge-base':
-        return <KnowledgeBasePage />;
-      case 'duplicate-check':
-        return <DuplicateCheckPage />;
-      case 'rejection-check':
-        return <RejectionCheckPage />;
-      case 'image-knowledge-base':
-        return <ImageKnowledgeBasePage />;
-      case 'ai-evaluation':
-        return <AiEvaluationPage />;
-      case 'my-templates':
-        return editingTemplateId
-          ? <ExportFormatPage mode="edit" templateId={editingTemplateId} onBack={() => setEditingTemplateId(null)} />
-          : <MyTemplatesPage onCreateTemplate={() => onSectionChange('new-template')} onEditTemplate={setEditingTemplateId} />;
-      case 'new-template':
-        return <ExportFormatPage mode="create" />;
-      case 'bid-opportunity':
-        return <BidOpportunityPage />;
-      case 'developer-json-test':
-        return <DeveloperTestPage />;
-      case 'developer-expansion-replace-test':
-        return <ContentExpansionReplaceTestPage />;
-      case 'developer-opencode-agent-test':
-        return <OpenCodeAgentTestPage />;
-      case 'settings':
-        return <SettingsPage onDeveloperModeChange={onDeveloperModeChange} />;
-      case 'platform-admin':
-        return <PlatformAdminPage />;
+      case 'technical-plan': {
+        const Page = TechnicalPlanHomeRoute.getComponent(routeLoadAttempt);
+        return <Page workflowKind="technical-plan" registerLeaveGuard={registerLeaveGuard} onSectionChange={onSectionChange} />;
+      }
+      case 'existing-plan-expansion': {
+        const Page = TechnicalPlanHomeRoute.getComponent(routeLoadAttempt);
+        return <Page workflowKind="existing-plan-expansion" registerLeaveGuard={registerLeaveGuard} onSectionChange={onSectionChange} />;
+      }
+      case 'business-bid': {
+        const Page = BusinessBidRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'document-knowledge-base': {
+        const Page = KnowledgeBaseRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'duplicate-check': {
+        const Page = DuplicateCheckRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'rejection-check': {
+        const Page = RejectionCheckRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'image-knowledge-base': {
+        const Page = ImageKnowledgeBaseRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'ai-evaluation': {
+        const Page = AiEvaluationRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'my-templates': {
+        if (editingTemplateId) {
+          const Page = ExportFormatRoute.getComponent(routeLoadAttempt);
+          return <Page mode="edit" templateId={editingTemplateId} onBack={() => setEditingTemplateId(null)} />;
+        }
+        const Page = MyTemplatesRoute.getComponent(routeLoadAttempt);
+        return <Page onCreateTemplate={() => onSectionChange('new-template')} onEditTemplate={setEditingTemplateId} />;
+      }
+      case 'new-template': {
+        const Page = ExportFormatRoute.getComponent(routeLoadAttempt);
+        return <Page mode="create" />;
+      }
+      case 'bid-opportunity': {
+        const Page = BidOpportunityRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'developer-json-test': {
+        const Page = DeveloperTestRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'developer-expansion-replace-test': {
+        const Page = ContentExpansionReplaceTestRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'developer-opencode-agent-test': {
+        const Page = OpenCodeAgentTestRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'settings': {
+        const Page = SettingsRoute.getComponent(routeLoadAttempt);
+        return <Page onDeveloperModeChange={onDeveloperModeChange} />;
+      }
+      case 'platform-admin': {
+        const Page = PlatformAdminRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
       default:
         return (
           <div className="page-stack">
@@ -113,7 +149,11 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
   };
 
   return (
-    <RouteErrorBoundary resetKey={activeSection} onRecover={() => onSectionChange('bid-generation')}>
+    <RouteErrorBoundary
+      resetKey={activeSection}
+      onRetry={() => setRouteLoadAttempt((attempt) => attempt + 1)}
+      onRecover={() => onSectionChange('bid-generation')}
+    >
       <Suspense fallback={<PageFallback />}>
         {renderPage()}
       </Suspense>

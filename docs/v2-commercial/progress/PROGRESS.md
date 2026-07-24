@@ -194,7 +194,7 @@ Work checklist:
 - [x] M-5 direct `@electron/rebuild` devDependency (closed in M0).
 - [x] M-6 fixed-clock `validateSession` +/-1 ms boundaries (closed in M0).
 - [x] M-7 migration rollback retry and real schema 0 -> 21 coverage.
-- [ ] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
+- [x] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
 - [x] M-9 task-scoped commits (M1 process rule active).
 - [ ] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
 - [ ] M-11 bound the full Word export payload, not only outline bytes.
@@ -340,3 +340,13 @@ Evidence (2026-07-24):
 - Added a real on-disk empty database path that starts at `user_version = 0`, runs `createSqliteDatabase` through the actual migration and schema-health functions, reaches schema 21, and verifies representative tables and columns from v1-v21 including project isolation and removal of the legacy illustration column.
 - The focused migration suite passed 4/4 and the existing technical-plan isolation suite passed 2/2; `node --check electron/services/sqliteMigrationBatch.test.cjs` and `git diff --check` passed.
 - Tests ran after `npm run rebuild:node` on Node 24.14.0 / ABI 137. Native modules must be switched back to Electron 41.10.2 / ABI 145 before packaged verification.
+
+### M-8 Rejected React.lazy Recovery
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: a focused regression failed with `ERR_MODULE_NOT_FOUND` before the retryable lazy-route controller existed, proving the old route-level retry could not replace React's cached rejected import promise.
+- GREEN: each route now resolves through an attempt-scoped lazy controller; the same attempt reuses its component, while Retry increments the attempt and creates a fresh `React.lazy(importer)` instance before the boundary clears its error.
+- The behavior test passed 1/1 and exercises a real first-import rejection followed by a successful second import; `node --check src/app/retryableLazyRoute.mjs`, `npx tsc --noEmit`, `npx vite build`, and `git diff --check` passed.
+- Vite still emits only the existing chunk-size warning. Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt, and Electron ABI 145 restoration remains required before packaged verification.

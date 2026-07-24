@@ -4,6 +4,7 @@ interface RouteErrorBoundaryProps {
   children: ReactNode;
   resetKey: string;
   onRecover: () => void;
+  onRetry: () => void;
 }
 
 interface RouteErrorBoundaryState {
@@ -32,6 +33,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
   }
 
   private retry = () => {
+    this.props.onRetry();
     this.setState((state) => ({
       error: null,
       retryKey: state.retryKey + 1,
