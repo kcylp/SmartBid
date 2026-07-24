@@ -27,6 +27,25 @@ function union(...sets) {
   return new Set(sets.flatMap((set) => [...set]));
 }
 
+function matchingKeys(source, expression) {
+  return [...source.matchAll(expression)].map((match) => match[1]);
+}
+
+function findDuplicateValues(values) {
+  const counts = new Map();
+  values.forEach((value) => counts.set(value, (counts.get(value) || 0) + 1));
+  return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value).sort();
+}
+
+function findDuplicateChannelKeys(source, expression) {
+  return findDuplicateValues(matchingKeys(source, expression));
+}
+
+function findHardCodedChannelLiterals(source) {
+  const callPattern = /(?:ipcRenderer\.(?:invoke|send|on)|ipcMain\.(?:handle|on)|(?:event\.sender|webContents)\.send)\(\s*['"]([a-z][a-z0-9-]*:[a-z0-9-]+)['"]/g;
+  return [...new Set([...source.matchAll(callPattern)].map((match) => match[1]))].sort();
+}
+
 function assertSameSet(actual, expected, label) {
   assert.deepEqual([...actual].sort(), [...expected].sort(), label);
 }
@@ -56,10 +75,21 @@ test('JSON, preload and main process use the exact same IPC channel catalog', ()
     keysMatching(mainSource, /handleForProject\(IPC_CHANNELS\.([A-Z0-9_]+)/g),
   );
   assertSameSet(mainHandles, preloadInvokes, 'ipcMain.handle registrations drifted from preload invoke calls');
+  const duplicateHandles = findDuplicateValues([
+    ...matchingKeys(mainSource, /ipcMain\.handle\(IPC_CHANNELS\.([A-Z0-9_]+)/g),
+    ...matchingKeys(mainSource, /handleForProject\(IPC_CHANNELS\.([A-Z0-9_]+)/g),
+  ]);
+  assert.deepEqual(duplicateHandles, [], 'main process registers an IPC handle more than once');
 
   const preloadSends = keysMatching(preload, /ipcRenderer\.send\(IPC_CHANNELS\.([A-Z0-9_]+)/g);
   const mainListeners = keysMatching(mainSource, /ipcMain\.on\(IPC_CHANNELS\.([A-Z0-9_]+)/g);
   assertSameSet(mainListeners, preloadSends, 'ipcMain.on registrations drifted from preload send calls');
+  const duplicateListeners = mainFiles.flatMap((file) => {
+    const source = fs.readFileSync(file, 'utf8');
+    return findDuplicateChannelKeys(source, /ipcMain\.on\(IPC_CHANNELS\.([A-Z0-9_]+)/g)
+      .filter((key) => !source.includes(`removeAllListeners(IPC_CHANNELS.${key})`));
+  });
+  assert.deepEqual([...new Set(duplicateListeners)].sort(), [], 'main process registers an IPC listener more than once without explicit lifecycle cleanup');
 
   const preloadListeners = keysMatching(preload, /ipcRenderer\.on\(IPC_CHANNELS\.([A-Z0-9_]+)/g);
   const mainEmits = union(
@@ -68,8 +98,13 @@ test('JSON, preload and main process use the exact same IPC channel catalog', ()
   );
   assertSameSet(mainEmits, preloadListeners, 'main event emissions drifted from preload listeners');
 
-  const channelLiteral = /(['"])([a-z][a-z0-9-]*:[a-z0-9-]+)\1/g;
-  const forbidden = new Set(Object.values(channels));
-  assert.deepEqual([...preload.matchAll(channelLiteral)].map((match) => match[2]).filter((value) => forbidden.has(value)), [], 'preload contains hard-coded IPC channels');
-  assert.deepEqual([...mainSource.matchAll(channelLiteral)].map((match) => match[2]).filter((value) => forbidden.has(value)), [], 'main process contains hard-coded IPC channels');
+  assert.deepEqual(findHardCodedChannelLiterals(preload), [], 'preload contains a hard-coded IPC channel outside the JSON catalog');
+  assert.deepEqual(findHardCodedChannelLiterals(mainSource), [], 'main process contains a hard-coded IPC channel outside the JSON catalog');
+});
+
+
+test('detects catalog-external literals and duplicate registrations', () => {
+  const rogueSource = "ipcRenderer.invoke('rogue:test'); ipcMain.handle(IPC_CHANNELS.CONFIG_LOAD, fn); ipcMain.handle(IPC_CHANNELS.CONFIG_LOAD, other);";
+  assert.deepEqual(findHardCodedChannelLiterals(rogueSource), ['rogue:test']);
+  assert.deepEqual(findDuplicateChannelKeys(rogueSource, /ipcMain\.handle\(IPC_CHANNELS\.([A-Z0-9_]+)/g), ['CONFIG_LOAD']);
 });

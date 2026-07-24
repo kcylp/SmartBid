@@ -318,3 +318,14 @@ Evidence (2026-07-24):
 - GREEN: opening is restricted to local `.docx` files beneath standard export folders or a local directory that completed a successful Word export in the current session; UNC/network paths, non-Word files, paths outside approved roots, and empty root sets are rejected before `shell.openPath`.
 - `registerExportIpc` now supports injected `ipcMain` and `shell` dependencies for behavior-level verification without changing production defaults.
 - Focused IPC, validation, wiring, and export-service tests passed 20/20; `node --check` for both changed production files and `npx tsc --noEmit` passed. Native modules were not rebuilt; retained release target remains Electron 41.10.2 / ABI 145.
+
+### M-4 IPC Catalog and Duplicate Registration Detection
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: synthetic `ipcRenderer.invoke('rogue:test')` and duplicate `CONFIG_LOAD` handle registrations were not detected by the previous catalog test; the focused suite failed because the required detection helpers did not exist.
+- GREEN: the consistency gate now rejects any literal IPC channel passed to Renderer/Main IPC APIs, including values absent from the JSON catalog, and reports duplicate `ipcMain.handle` registrations.
+- Duplicate `ipcMain.on` registrations are checked per source file. A repeated listener is permitted only when that file explicitly calls `removeAllListeners(IPC_CHANNELS.<KEY>)`, preserving the intentional `TASKS_SUBSCRIBE` placeholder-to-runtime lifecycle replacement without a global allowlist.
+- The focused consistency suite passed 2/2, executable IPC boundary coverage passed 4/4, `node --check scripts/ipc-channel-consistency.test.cjs` passed, and `git diff --check` reported no whitespace errors.
+- No native rebuild was performed; retained release target remains Electron 41.10.2 / ABI 145.
