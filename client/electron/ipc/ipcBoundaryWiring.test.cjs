@@ -23,7 +23,9 @@ test('open-external is wired through the shared URL boundary validator', () => {
 test('Word export and file opening are wired through shared payload and path validators', () => {
   assert.ok(exportSource.includes('validateWordExportPayload'));
   assert.ok(sourceWindow(exportSource, 'EXPORT_WORD').includes('validateArgs([validateWordExportPayload]'));
-  assert.ok(sourceWindow(exportSource, 'EXPORT_OPEN_FILE').includes('validateArgs([assertSafePath]'));
+  assert.ok(sourceWindow(exportSource, 'EXPORT_OPEN_FILE').includes('validateArgs([validateOpenFilePath]'));
+  assert.ok(exportSource.includes('validateExportOpenPath'));
+  assert.ok(exportSource.includes('getOpenFileAllowedRoots'));
 });
 
 test('Word export payload validation normalizes kind and enforces enum and size limits', () => {

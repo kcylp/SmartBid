@@ -38,13 +38,13 @@ function numberedHeading(size) {
   };
 }
 
-function loadServiceWithElectronMock(showSaveDialog) {
+function loadServiceWithElectronMock(showSaveDialog, getPath = () => os.tmpdir()) {
   delete require.cache[servicePath];
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === 'electron') {
       return {
-        app: { getPath: () => os.tmpdir() },
+        app: { getPath },
         dialog: { showSaveDialog },
         nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
       };
@@ -290,4 +290,25 @@ test('exportWord records project, document, template and overridden preflight me
   assert.equal(result.file_name, 'technical.docx');
   assert.equal(result.preflight.blocking, true);
   assert.equal(result.preflight.overridden, true);
+});
+
+
+test('successful export authorizes its chosen local directory for open-file', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-authorized-export-'));
+  const standardRoot = path.join(tempDir, 'standard-downloads');
+  const chosenRoot = path.join(tempDir, 'chosen-output');
+  const outputPath = path.join(chosenRoot, 'authorized.docx');
+  fs.mkdirSync(chosenRoot, { recursive: true });
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+
+  const { createExportService } = loadServiceWithElectronMock(
+    async () => ({ canceled: false, filePath: outputPath }),
+    () => standardRoot,
+  );
+  const service = createExportService();
+  assert.equal(service.getOpenFileAllowedRoots().includes(chosenRoot), false);
+
+  const result = await service.exportWord(minimalPayload());
+  assert.equal(result.success, true);
+  assert.equal(service.getOpenFileAllowedRoots().includes(path.resolve(chosenRoot)), true);
 });

@@ -2315,8 +2315,25 @@ function applyBrandToExportPayload(payload, brandService) {
   };
 }
 
+function getStandardExportRoots(appInstance = app) {
+  const roots = [];
+  for (const name of ['downloads', 'documents', 'desktop']) {
+    try {
+      const value = appInstance?.getPath?.(name);
+      if (value) roots.push(path.resolve(value));
+    } catch {
+      // An unavailable optional shell folder must not weaken path validation.
+    }
+  }
+  return [...new Set(roots)];
+}
+
 function createExportService({ configStore, brandService } = {}) {
+  const openFileAllowedRoots = new Set(getStandardExportRoots(app));
   return {
+    getOpenFileAllowedRoots() {
+      return [...openFileAllowedRoots];
+    },
     async exportWord(payload = {}, onProgress) {
       const exportPayload = applyBrandToExportPayload(payload, brandService);
       const stats = countOutlineStats(Array.isArray(exportPayload.outline) ? exportPayload.outline : []);
@@ -2405,6 +2422,7 @@ function createExportService({ configStore, brandService } = {}) {
           buffer_bytes: buildResult.buffer.length,
         });
         const writeResult = writeDocxAtomic(outputPath, buildResult.buffer);
+        openFileAllowedRoots.add(path.dirname(path.resolve(writeResult.path)));
         const message = buildResult.warnings.length
           ? `Word 已导出，但有 ${buildResult.warnings.length} 处图片未能插入，请打开文档核对。`
           : 'Word 已导出，请打开文档核对图片、表格和版式。';

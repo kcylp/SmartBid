@@ -307,3 +307,14 @@ Evidence (2026-07-24):
 - GREEN: Markdown and Chinese-numbering parsers now return introductory content as a separate `preamble`, the workbench forwards it, and the export service renders it after the optional TOC but before the first outline heading.
 - The parser/workbench suite passed 7/7; the real regular-layout and chapter-frame OOXML suite passed 3/3 and proves the preamble precedes the first business heading in both layouts.
 - The complete export regression suite passed 9/9, `npx tsc --noEmit`, `node --check electron/services/exportService.cjs`, and `git diff --check` passed. Native modules were not rebuilt; retained release target remains Electron 41.10.2 / ABI 145.
+
+
+### M-3 Export Open-File Boundary
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: focused tests failed because `export:open-file` accepted any absolute path, had no dedicated validator, could not inject a real IPC test harness, and successful exports did not authorize their chosen directory.
+- GREEN: opening is restricted to local `.docx` files beneath standard export folders or a local directory that completed a successful Word export in the current session; UNC/network paths, non-Word files, paths outside approved roots, and empty root sets are rejected before `shell.openPath`.
+- `registerExportIpc` now supports injected `ipcMain` and `shell` dependencies for behavior-level verification without changing production defaults.
+- Focused IPC, validation, wiring, and export-service tests passed 20/20; `node --check` for both changed production files and `npx tsc --noEmit` passed. Native modules were not rebuilt; retained release target remains Electron 41.10.2 / ABI 145.
