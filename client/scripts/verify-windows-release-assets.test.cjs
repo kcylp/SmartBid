@@ -48,7 +48,7 @@ async function createFixture(t, options = {}) {
   await asar.createPackage(asarSource, asarPath);
 
   const zipEntries = {
-    '中信重工开诚智能投标专用.exe': Buffer.from('portable executable'),
+    'SmartBid.exe': Buffer.from('portable executable'),
     'resources/app.asar': fs.readFileSync(asarPath),
     'resources/app-update.yml': Buffer.from('provider: github\nowner: kcylp\nrepo: CITICHIC-Bid-Client\n'),
     'resources/opencode/win32-x64/opencode.exe': Buffer.from('opencode'),
@@ -120,7 +120,7 @@ for (const asset of requiredReleaseAssets) {
 }
 
 const requiredZipEntries = [
-  '中信重工开诚智能投标专用.exe',
+  'SmartBid.exe',
   'resources/app.asar',
   'resources/app-update.yml',
   'resources/opencode/win32-x64/opencode.exe',
