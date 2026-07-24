@@ -294,3 +294,6 @@ doc/
 
 # npm is the canonical client package manager
 client/pnpm-lock.yaml
+
+# Local multi-agent collaboration workspace (session state, not source)
+.collab/
