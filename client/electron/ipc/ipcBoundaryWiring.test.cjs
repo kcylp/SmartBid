@@ -1,12 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const IPC_CHANNELS = require('../../shared/ipc-channels.json');
+const backgroundTaskTypeCatalog = require('../../shared/background-task-types.json');
 const { registerAppBoundaryIpc } = require('./appBoundaryIpc.cjs');
 const { registerExportIpc, validateWordExportPayload } = require('./exportIpc.cjs');
+const { listTaskDefinitionTypes } = require('../services/taskService.cjs');
 
-const ipcTypesSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'types', 'ipc.ts'), 'utf8');
 
 function captureHandlers() {
   const handlers = new Map();
@@ -76,14 +76,6 @@ test('Word export payload validation normalizes kind and enforces enum and size 
   assert.throws(() => validateWordExportPayload({ document_kind: 'technical', outline: [], preamble: 'x'.repeat(100 * 1024 * 1024) }), /大小/);
 });
 
-test('Task events use a complete discriminated BackgroundTask union', () => {
-  const taskTypes = [
-    'bid-section-extraction', 'bid-analysis', 'outline-generation',
-    'global-facts-generation', 'content-generation',
-    'rejection-items-extraction', 'rejection-check-run', 'duplicate-analysis',
-  ];
-  assert.ok(ipcTypesSource.includes('export type BackgroundTaskType ='));
-  assert.ok(ipcTypesSource.includes('task: BackgroundTask;'));
-  assert.ok(!ipcTypesSource.includes('task: unknown;'));
-  taskTypes.forEach((type) => assert.ok(ipcTypesSource.includes(`'${type}'`), 'missing task type: ' + type));
+test('task service definitions match the shared background task catalog', () => {
+  assert.deepEqual(listTaskDefinitionTypes().sort(), Object.keys(backgroundTaskTypeCatalog).sort());
 });

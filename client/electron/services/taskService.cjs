@@ -1,4 +1,5 @@
 const IPC_CHANNELS = require('../../shared/ipc-channels.json');
+const backgroundTaskTypeCatalog = require('../../shared/background-task-types.json');
 const crypto = require('node:crypto');
 const { runBidSectionExtractionTask } = require('./bidSectionExtractionTask.cjs');
 const { runBidAnalysisTask } = require('./bidAnalysisTask.cjs');
@@ -81,6 +82,20 @@ const taskDefinitions = {
     field: 'analysisTask',
   },
 };
+
+function listTaskDefinitionTypes() {
+  return Object.keys(taskDefinitions);
+}
+
+function assertTaskDefinitionCatalog() {
+  const expected = Object.keys(backgroundTaskTypeCatalog).sort();
+  const actual = listTaskDefinitionTypes().sort();
+  if (expected.length !== actual.length || expected.some((type, index) => type !== actual[index])) {
+    throw new Error('Background task definitions do not match shared/background-task-types.json');
+  }
+}
+
+assertTaskDefinitionCatalog();
 
 function now() {
   return new Date().toISOString();
@@ -912,4 +927,4 @@ function createTaskService({ aiService, agentService, technicalPlanStore, reject
   };
 }
 
-module.exports = { createTaskService };
+module.exports = { createTaskService, listTaskDefinitionTypes };

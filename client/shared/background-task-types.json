@@ -1,0 +1,10 @@
+{
+  "bid-section-extraction": true,
+  "bid-analysis": true,
+  "outline-generation": true,
+  "global-facts-generation": true,
+  "content-generation": true,
+  "rejection-items-extraction": true,
+  "rejection-check-run": true,
+  "duplicate-analysis": true
+}

@@ -1,3 +1,4 @@
+import backgroundTaskTypeCatalog from '../../../shared/background-task-types.json';
 import type { AiHttpErrorPayload, ChatCompletionRequest, JsonCompletionRequest } from './ai';
 import type { DuplicateCheckWorkspaceState, FileSelectionResult } from './bid';
 import type { BidWritingActionResult, BidWritingExportRecord, BidWritingKind, BidWritingMaterialRole, BidWritingProject, BidWritingProjectList, BidWritingWorkspaceState } from '../../features/bid-writing/types';
@@ -12,15 +13,7 @@ import type { ExportFormatConfig, ExportTemplateRecord } from './exportFormat';
 import type { OutlineData, OutlineExpansionMode } from './outline';
 import type { TenderAnnouncement, TenderAnnouncementTransferPayload, TenderRadarConnectionResult, TenderRadarFetchLog, TenderRadarFetchResult, TenderRadarKeyword, TenderRadarMutationResult, TenderRadarQueryFilters, TenderRadarQueryResult, TenderRadarSource, TenderRadarStatus, TenderRadarStatusEvent } from '../../features/bid-opportunity/types';
 
-export type BackgroundTaskType =
-  | 'bid-section-extraction'
-  | 'bid-analysis'
-  | 'outline-generation'
-  | 'global-facts-generation'
-  | 'content-generation'
-  | 'rejection-items-extraction'
-  | 'rejection-check-run'
-  | 'duplicate-analysis';
+export type BackgroundTaskType = keyof typeof backgroundTaskTypeCatalog;
 
 export type BackgroundTaskStatus = 'running' | 'pausing' | 'paused' | 'success' | 'error';
 
