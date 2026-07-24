@@ -9,7 +9,7 @@ import type {
   BidWritingWorkspaceState,
 } from '../types';
 import { canExportFormalWordFromWorkbench } from '../services/formalExportPolicy';
-import { buildBusinessDraftOutline } from '../services/businessDraftOutline';
+import { buildBusinessDraftOutline } from '../services/businessDraftOutline.mjs';
 import { getBrandDisplay, useBrand } from '../../platform/brandContext';
 import { useSession } from '../../platform/sessionContext';
 
