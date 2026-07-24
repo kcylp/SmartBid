@@ -73,6 +73,7 @@ test('Word export payload validation normalizes kind and enforces enum and size 
   assert.equal(validateWordExportPayload({ document_kind: 'business', outline: [] }).document_kind, 'business');
   assert.throws(() => validateWordExportPayload({ document_kind: 'unknown', outline: [] }), /枚举/);
   assert.throws(() => validateWordExportPayload({ document_kind: 'technical', outline: ['x'.repeat(100 * 1024 * 1024)] }), /大小/);
+  assert.throws(() => validateWordExportPayload({ document_kind: 'technical', outline: [], preamble: 'x'.repeat(100 * 1024 * 1024) }), /大小/);
 });
 
 test('Task events use a complete discriminated BackgroundTask union', () => {

@@ -12,8 +12,9 @@ function validateWordExportPayload(payload) {
 
   const documentKind = payload.document_kind ?? 'technical';
   assertEnum(documentKind, ['technical', 'business']);
-  assertMaxBytes(payload.outline ?? [], MAX_WORD_EXPORT_BYTES);
-  return { ...payload, document_kind: documentKind };
+  const normalizedPayload = { ...payload, document_kind: documentKind };
+  assertMaxBytes(normalizedPayload, MAX_WORD_EXPORT_BYTES);
+  return normalizedPayload;
 }
 
 function validateExportOpenPath(value, options = {}) {

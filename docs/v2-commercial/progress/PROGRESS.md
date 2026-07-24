@@ -197,7 +197,7 @@ Work checklist:
 - [x] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
 - [x] M-9 task-scoped commits (M1 process rule active).
 - [x] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
-- [ ] M-11 bound the full Word export payload, not only outline bytes.
+- [x] M-11 bound the full Word export payload, not only outline bytes.
 - [ ] L-1 localize visible English error messages.
 - [ ] L-2 replace permanent version-loading ellipsis with a stable fallback.
 - [ ] L-3 remove or connect the currently unused typed channel wrapper.
@@ -360,3 +360,13 @@ Evidence (2026-07-24):
 - GREEN: `app:open-external` now registers through an injectable boundary module used by the real IPC index; the behavior test captures the handler, rejects `file://` without calling Shell, normalizes a safe web URL, and verifies the stable result-object error contract.
 - The same suite now captures `registerExportIpc` handlers and proves invalid Word payloads and out-of-root paths are rejected before export or Shell calls. The remaining BackgroundTask type check is tracked under L-5 because it validates a compile-time union rather than an IPC registration boundary.
 - Focused IPC tests passed 6/6, JSON/preload/main catalog consistency passed 2/2, relevant `node --check` commands passed, and `git diff --check` passed. Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt.
+
+### M-11 Complete Word Payload Limit
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: a payload with an empty outline and a 100 MiB preamble passed the old validator, proving the limit could be bypassed through any non-outline field.
+- GREEN: validation now normalizes `document_kind` and measures the complete payload object once, so cover data, preamble, brand fields, outline, and future fields share the same 100 MiB ceiling before the export service runs.
+- Focused IPC and Word-export regressions passed 16/16, including business/technical output, tenant branding, nested headings, atomic writes, preflight blocking, and open-file authorization. `npx tsc --noEmit`, relevant `node --check`, and `git diff --check` passed.
+- Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt.
