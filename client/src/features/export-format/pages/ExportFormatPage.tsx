@@ -38,6 +38,7 @@ import {
   applyExportLayoutPreset,
   applyExportThemePreset,
 } from '../exportFormatPresets';
+import { useSession } from '../../platform/sessionContext';
 
 type TemplateTab = 'quick' | 'layout' | 'cover' | 'heading' | 'body' | 'table' | 'image';
 type TableCellStyleKey = 'header_row' | 'first_column' | 'body_cell';
@@ -308,6 +309,7 @@ function withExportFormatDefaults(source: ExportFormatConfig): ExportFormatConfi
 
 function ExportFormatPage({ mode = 'create', templateId = null, onBack }: ExportFormatPageProps) {
   const { showToast } = useToast();
+  const { session } = useSession();
   const [activeTab, setActiveTab] = useState<TemplateTab>('quick');
   const [config, setConfig] = useState<ExportFormatConfig>(
     () => mode === 'create' ? createNewTemplateExportFormat() : createDefaultExportFormat(),
@@ -568,6 +570,7 @@ function ExportFormatPage({ mode = 'create', templateId = null, onBack }: Export
 
       const result = await window.citichic?.export.exportWord({
         requestId,
+        company_id: session.companyId,
         project_name: outlineData?.project_name,
         outline,
         export_format: config,
@@ -602,7 +605,7 @@ function ExportFormatPage({ mode = 'create', templateId = null, onBack }: Export
     } finally {
       unsubscribe?.();
     }
-  }, [config, showToast]);
+  }, [config, session.companyId, showToast]);
 
   const handleOpenExportedFile = useCallback(async () => {
     if (!exportProgress.filePath) return;

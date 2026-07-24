@@ -11,6 +11,7 @@ export interface TechnicalExportMaterial {
 export interface TechnicalWordExportInput {
   requestId: string;
   projectId: string;
+  companyId?: string;
   projectName: string;
   documentTitle: string;
   tenderNumber: string;
@@ -30,6 +31,7 @@ export function buildTechnicalWordExportPayload(input: TechnicalWordExportInput)
 
   return {
     requestId: input.requestId,
+    company_id: input.companyId,
     project_id: input.projectId.trim(),
     document_kind: 'technical' as const,
     project_name: projectName,

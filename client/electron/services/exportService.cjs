@@ -360,25 +360,37 @@ function coverParagraph(value, options = {}) {
   });
 }
 
-function buildCompanyLogoParagraph(cover) {
+function buildCompanyLogoParagraph(cover, context) {
   if (cover?.logo === false) return null;
-  const logoPath = path.join(__dirname, '..', '..', 'assets', 'citic-logo.png');
-  if (!fs.existsSync(logoPath)) return null;
+  const logoPath = String(cover?.logo_path || '').trim();
+  if (!logoPath) return null;
+  if (!fs.existsSync(logoPath)) {
+    addWarning(context, `品牌 Logo 文件不存在：${logoPath}`);
+    return null;
+  }
+
+  const extension = path.extname(logoPath).slice(1).toLowerCase();
+  const imageType = extension === 'jpeg' ? 'jpg' : extension;
+  if (!['png', 'jpg', 'gif', 'bmp'].includes(imageType)) {
+    addWarning(context, `品牌 Logo 格式不受支持：${logoPath}`);
+    return null;
+  }
+  const brandName = cleanText(cover.logo_alt_text || cover.bidder || '企业品牌').trim() || '企业品牌';
   return paragraph([
     new ImageRun({
-      type: 'png',
+      type: imageType,
       data: fs.readFileSync(logoPath),
       transformation: { width: 300, height: 37 },
       altText: {
-        title: '中信重工开诚智能装备有限公司',
-        description: '中信重工开诚智能装备有限公司标志',
-        name: 'citichic-company-logo',
+        title: brandName,
+        description: `${brandName}标志`,
+        name: 'smartbid-tenant-logo',
       },
     }),
   ], { alignment: AlignmentType.CENTER, after: 520 });
 }
 
-function buildDocumentOpening(payload) {
+function buildDocumentOpening(payload, context) {
   const cover = payload?.cover && typeof payload.cover === 'object' ? payload.cover : null;
   if (!cover) {
     return [paragraph(
@@ -395,7 +407,7 @@ function buildDocumentOpening(payload) {
     after: 360,
   });
   if (confidentiality) children.push(confidentiality);
-  const companyLogo = buildCompanyLogoParagraph(cover);
+  const companyLogo = buildCompanyLogoParagraph(cover, context);
   if (companyLogo) children.push(companyLogo);
   children.push(paragraph([textRun('')], { after: companyLogo ? 240 : 720 }));
 
@@ -2178,7 +2190,7 @@ async function buildDocxResult(payload, options = {}) {
     }
   }
 
-  const children = buildDocumentOpening(payload);
+  const children = buildDocumentOpening(payload, context);
   if (payload.include_toc === true) {
     children.push(new TableOfContents('目录', { hyperlink: true, headingStyleRange: '1-6' }));
     children.push(pageBreakParagraph());
@@ -2270,38 +2282,69 @@ async function buildDocxBuffer(payload, options = {}) {
   return result.buffer;
 }
 
-function createExportService({ configStore } = {}) {
+function applyBrandToExportPayload(payload, brandService) {
+  const companyId = String(payload?.company_id || payload?.companyId || '').trim();
+  const brand = brandService?.getBrand?.(companyId || undefined);
+  if (!brand || typeof brand !== 'object') return payload;
+
+  const fullName = cleanText(brand.full_name || '').trim();
+  const logoPath = String(brand.logo_path || '').trim();
+  const footerText = cleanText(brand.footer_text || '').trim();
+  const cover = payload?.cover && typeof payload.cover === 'object'
+    ? {
+        ...payload.cover,
+        ...(fullName ? { bidder: fullName, logo_alt_text: fullName } : {}),
+        logo_path: logoPath,
+      }
+    : payload?.cover;
+  const page = { ...(payload?.export_format?.page || {}) };
+  if (page.footer_enabled !== false && !cleanText(page.footer_text || '').trim() && footerText) {
+    page.footer_text = footerText;
+  }
+
+  return {
+    ...payload,
+    ...(cover ? { cover } : {}),
+    export_format: {
+      ...(payload?.export_format || {}),
+      page,
+    },
+  };
+}
+
+function createExportService({ configStore, brandService } = {}) {
   return {
     async exportWord(payload = {}, onProgress) {
-      const stats = countOutlineStats(Array.isArray(payload.outline) ? payload.outline : []);
+      const exportPayload = applyBrandToExportPayload(payload, brandService);
+      const stats = countOutlineStats(Array.isArray(exportPayload.outline) ? exportPayload.outline : []);
       const developerLogger = createDeveloperLogger({
         app,
         config: loadDeveloperConfig(configStore),
         moduleName: 'export',
         name: 'word-export',
         meta: {
-          project_name: sanitizeFilename(payload.project_name || '投标技术文件'),
+          project_name: sanitizeFilename(exportPayload.project_name || '投标技术文件'),
           stats,
         },
       });
       developerLogger.write('export.word.started', {
-        project_name: sanitizeFilename(payload.project_name || '投标技术文件'),
+        project_name: sanitizeFilename(exportPayload.project_name || '投标技术文件'),
         stats,
-        content_metrics: countOutlineContentMetrics(Array.isArray(payload.outline) ? payload.outline : []),
+        content_metrics: countOutlineContentMetrics(Array.isArray(exportPayload.outline) ? exportPayload.outline : []),
       });
-      if (!Array.isArray(payload.outline) || !payload.outline.length) {
+      if (!Array.isArray(exportPayload.outline) || !exportPayload.outline.length) {
         const error = new Error('没有可导出的目录内容');
         developerLogger.write('export.word.error', { error: compactLogError(error) });
         throw error;
       }
 
-      const projectId = String(payload.project_id || '').trim();
-      const documentKind = payload.document_kind === 'business' ? 'business' : 'technical';
-      const templateName = String(payload.export_format?.template_name || '内置标准格式').trim() || '内置标准格式';
-      const preflightScan = scanExportPreflight({ ...payload, body: payload.outline });
+      const projectId = String(exportPayload.project_id || '').trim();
+      const documentKind = exportPayload.document_kind === 'business' ? 'business' : 'technical';
+      const templateName = String(exportPayload.export_format?.template_name || '内置标准格式').trim() || '内置标准格式';
+      const preflightScan = scanExportPreflight({ ...exportPayload, body: exportPayload.outline });
       const preflight = {
         ...preflightScan,
-        overridden: preflightScan.blocking && payload.preflight_override === true,
+        overridden: preflightScan.blocking && exportPayload.preflight_override === true,
       };
       if (preflight.blocking && !preflight.overridden) {
         const message = '导出前检查发现 ' + preflight.findings.length + ' 项疑似历史项目事实，请修正后重试，或明确确认后继续导出。';
@@ -2325,7 +2368,7 @@ function createExportService({ configStore } = {}) {
       reportProgress(progressContext, 2, stats.mermaidCount
         ? `检测到 ${stats.mermaidCount} 张 Mermaid 图，导出时会转换为 Word 图片。`
         : '正在准备 Word 导出。');
-      const defaultFilename = `${sanitizeFilename(payload.project_name || '标书文档')}_${formatExportTimestamp()}.docx`;
+      const defaultFilename = `${sanitizeFilename(exportPayload.project_name || '标书文档')}_${formatExportTimestamp()}.docx`;
       const defaultDir = app?.getPath ? app.getPath('downloads') : process.env.USERPROFILE || process.cwd();
       const result = await dialog.showSaveDialog({
         title: '导出 Word 文档',
@@ -2351,7 +2394,7 @@ function createExportService({ configStore } = {}) {
 
       try {
         const warnings = [];
-        const buildResult = await buildDocxResult(payload, { onProgress, warnings, developerLogger });
+        const buildResult = await buildDocxResult(exportPayload, { onProgress, warnings, developerLogger });
         reportProgress({ onProgress, warnings: buildResult.warnings, stats: buildResult.stats }, 96, '正在写入 Word 文件。');
         developerLogger.write('export.word.write.started', {
           output_file_name: path.basename(outputPath),

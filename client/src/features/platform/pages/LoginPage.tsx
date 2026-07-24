@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { DEFAULT_BRAND, getBrandDisplay } from '../brandContext';
 import type { PlatformSession } from '../types';
-import logoUrl from '../../../../assets/citic-logo.png';
 
 interface LoginPageProps {
   onAuthenticated: (session: PlatformSession) => void;
@@ -22,6 +22,26 @@ function LoginPage({ onAuthenticated }: LoginPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [brand, setBrand] = useState(DEFAULT_BRAND);
+  const brandDisplay = getBrandDisplay(brand);
+
+  useEffect(() => {
+    let cancelled = false;
+    const getDefaultBrand = window.citichic?.tenant.getDefaultBrand;
+    if (!getDefaultBrand) return;
+
+    void getDefaultBrand()
+      .then((resolved) => {
+        if (!cancelled) setBrand(resolved);
+      })
+      .catch((error) => {
+        console.warn('登录页加载默认品牌失败，使用本地中性品牌', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const switchMode = (nextMode: AuthMode) => {
     if (submitting) return;
@@ -110,10 +130,14 @@ function LoginPage({ onAuthenticated }: LoginPageProps) {
         onSubmit={mode === 'login' ? handleLogin : handleReset}
       >
         <div className="auth-brand">
-          <img src={logoUrl} alt="" className="auth-brand-mark" />
+          {brand.logo_path ? (
+            <img src={brand.logo_path} alt={brandDisplay.fullName + ' Logo'} className="auth-brand-mark" />
+          ) : (
+            <div className="auth-brand-mark auth-brand-mark--fallback" aria-hidden="true">SB</div>
+          )}
           <div className="auth-brand-copy">
-            <span>中信重工开诚智能装备有限公司</span>
-            <strong>投标专用客户端</strong>
+            <span>{brandDisplay.fullName}</span>
+            <strong>{brandDisplay.productName}</strong>
           </div>
         </div>
 
@@ -244,8 +268,8 @@ function LoginPage({ onAuthenticated }: LoginPageProps) {
         </div>
 
         <footer className="auth-footer">
-          <span>Copyright © 2026 中信重工开诚智能装备有限公司 自动化技术部</span>
-          <span>定制开发：kcylp · 基于 AGPL-3.0 协议</span>
+          <span>{brandDisplay.footerText}</span>
+          <span>开发者：kcylp</span>
         </footer>
       </form>
     </div>

@@ -41,7 +41,7 @@ function createLicenseService({ app }) {
     },
     getBuildAttestation() {
       return {
-        productName: packageJson.build?.productName || '中信重工开诚智能投标专用',
+        productName: packageJson.build?.productName || 'SmartBid',
         version: packageJson.version || '1.0.0',
         channel: 'local-permanent',
       };

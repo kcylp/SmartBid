@@ -29,7 +29,7 @@ async function invokeTechnicalTask(channel, payload = {}) {
 }
 
 const bridge = {
-  appName: '中信重工开诚智能投标专用',
+  appName: 'SmartBid',
   platform: process.platform,
   getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_VERSION),
   getGpuHardwareAccelerationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_GPU_HARDWARE_ACCELERATION_STATUS),
@@ -304,6 +304,7 @@ const bridge = {
 };
 
 contextBridge.exposeInMainWorld('citichic', bridge);
+contextBridge.exposeInMainWorld('smartbid', bridge);
 
 contextBridge.exposeInMainWorld('citichicClient', {
   appName: bridge.appName,

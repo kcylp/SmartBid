@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import logoUrl from '../../../../assets/citic-logo.png';
+import { DEFAULT_BRAND, getBrandDisplay } from '../brandContext';
 
 interface InitWizardPageProps {
   /** 超管创建成功后回调，由守卫切换到登录态 */
@@ -25,6 +25,7 @@ function scorePassword(password: string): number {
 }
 
 function InitWizardPage({ onCompleted }: InitWizardPageProps) {
+  const brandDisplay = getBrandDisplay(DEFAULT_BRAND);
   const [username, setUsername] = useState('administrator');
   const [displayName, setDisplayName] = useState('超级管理员');
   const [password, setPassword] = useState('');
@@ -69,10 +70,10 @@ function InitWizardPage({ onCompleted }: InitWizardPageProps) {
 
       <form className="auth-card auth-card--wide" onSubmit={handleSubmit}>
         <div className="auth-brand">
-          <img src={logoUrl} alt="" className="auth-brand-mark" />
+          <div className="auth-brand-mark auth-brand-mark--fallback" aria-hidden="true">SB</div>
           <div className="auth-brand-copy">
-            <span>中信重工开诚智能装备有限公司</span>
-            <strong>投标专用客户端</strong>
+            <span>{brandDisplay.fullName}</span>
+            <strong>{brandDisplay.productName}</strong>
           </div>
         </div>
 
@@ -150,8 +151,8 @@ function InitWizardPage({ onCompleted }: InitWizardPageProps) {
         </div>
 
         <footer className="auth-footer">
-          <span>Copyright © 2026 中信重工开诚智能装备有限公司 自动化技术部</span>
-          <span>定制开发：kcylp · 基于 AGPL-3.0 协议</span>
+          <span>{brandDisplay.footerText}</span>
+          <span>开发者：kcylp</span>
         </footer>
       </form>
     </div>

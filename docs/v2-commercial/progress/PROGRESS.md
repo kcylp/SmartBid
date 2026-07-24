@@ -183,7 +183,7 @@ Task-scoped commit rule:
 Work checklist:
 - [x] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
 - [x] A2 neutral `brandService` defaults and product-identity tests.
-- [ ] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
+- [x] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
 - [ ] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
 - [ ] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
 - [ ] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
@@ -235,3 +235,15 @@ Evidence (2026-07-24):
 - GREEN: 2/2 brand-service tests and 4/4 product-identity tests passed; CommonJS syntax passed.
 - Factory defaults are now SmartBid Workbench / smartbid / 智能投标工作台 with `#1f2937` and the AGPL footer.
 - Existing persisted tenant rows remain untouched; only missing/default/reset values use the neutral identity.
+
+### A3 Runtime Brand Display
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: display contracts failed on the export-format preview company ID and then on remaining visible legacy company text; Word tests failed on stale bidder/logo/footer behavior and missing-logo warnings.
+- GREEN: display contracts passed 3/3; Word export tests passed 9/9; brand/product identity tests passed 6/6.
+- Business, technical, and template-test Word callers now carry the authenticated company ID; asynchronously loaded brand defaults no longer overwrite a bidder edited by the user.
+- Main-process export resolves the tenant brand after workspace database startup and applies its full name, footer, and optional logo without mutating the renderer payload.
+- The legacy `window.citichic` bridge remains frozen while `window.smartbid` exposes the same bridge object.
+- `npx tsc --noEmit`, `npx vite build`, production CommonJS syntax checks, and `git diff --check` passed. Native state remained Electron ABI 145; these A3 checks did not rebuild native modules.

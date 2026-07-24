@@ -41,7 +41,7 @@ function AboutSettingsSection({
           <div className="about-hero-copy">
             <span className="about-hero-eyebrow">{display.fullName}</span>
             <strong className="about-hero-title">{display.productName}</strong>
-            <span className="about-hero-sub">{display.fullName} · 自动化技术部</span>
+            <span className="about-hero-sub">{display.shortName}</span>
           </div>
         </div>
         <div className="about-hero-models">
@@ -49,7 +49,7 @@ function AboutSettingsSection({
         </div>
         <div className="about-hero-meta">
           <span>定制开发：kcylp</span>
-          <span>{display.fullName} 自动化技术部</span>
+          <span>{display.footerText}</span>
         </div>
       </div>
 
@@ -91,7 +91,7 @@ function AboutSettingsSection({
             </li>
             <li className="about-links-item">
               <span className="about-links-label">定制开发者</span>
-              <span className="about-links-value">kcylp · {display.fullName} 自动化技术部</span>
+              <span className="about-links-value">白标商业版 · {display.fullName}</span>
             </li>
           </ul>
           <button type="button" className="about-links-activate" onClick={onOpenLicenseActivation}>
@@ -141,7 +141,7 @@ function AboutSettingsSection({
           </a>
         </p>
       </div>
-      <p className="about-tribute">Copyright © 2026 {display.fullName} 自动化技术部 · 基于 AGPL-3.0 协议</p>
+      <p className="about-tribute">{display.footerText}</p>
     </section>
   );
 }

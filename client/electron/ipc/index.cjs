@@ -257,7 +257,7 @@ function registerWorkspaceDatabaseServices({ app, mainWindow, configStore, aiSer
 
   registerTaskIpc({ taskService });
   updateStatus({ phase: 'ready', ready: true, message: '本地数据库已就绪' });
-  return { sqliteDatabase, tenderRadarService };
+  return { sqliteDatabase, tenderRadarService, brandService };
 }
 
 function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerUpdateDownload, quitAndInstall, getLatestVersion, getUpdateDownloadUrl, gpuStartupState = {}, gpuTrialArg = '--citichic-trial-hardware-acceleration', forceDisableGpuArgs = [], openDeveloperTokenStatsWindow, closeDeveloperTokenStatsWindow }) {
@@ -270,11 +270,16 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
   const agentService = createAgentService({ app, configStore, mainWindow });
   const fileService = createFileService({ app, configStore });
   const bidWritingWorkspace = createBidWritingWorkspace({ app, fileService, aiService });
-  const exportService = createExportService({ configStore });
+  let workspaceDatabaseServices = null;
+  const exportBrandService = {
+    getBrand(companyId) {
+      return workspaceDatabaseServices?.brandService?.getBrand(companyId);
+    },
+  };
+  const exportService = createExportService({ configStore, brandService: exportBrandService });
   const systemFontService = createSystemFontService();
   const databaseStatus = registerWorkspaceDatabaseStatusIpc({ mainWindow });
   let workspaceDatabaseStarted = false;
-  let workspaceDatabaseServices = null;
   let gpuTrialRelaunchStarted = false;
 
   const closeServices = async () => {

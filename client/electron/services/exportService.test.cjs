@@ -68,7 +68,7 @@ test('buildDocxBuffer omits the mandatory AI-generated notice and works without 
   assert.match(documentXml, /Main document body/);
 });
 
-test('buildDocxBuffer renders supported cover fields and an optional TOC', async () => {
+test('buildDocxBuffer renders supported cover fields and an optional TOC without an implicit company logo', async () => {
   const { buildDocxBuffer } = loadServiceWithElectronMock(async () => ({ canceled: true }));
   const buffer = await buildDocxBuffer(minimalPayload({
     cover: {
@@ -84,7 +84,7 @@ test('buildDocxBuffer renders supported cover fields and an optional TOC', async
   const documentXml = readDocumentXml(buffer);
   const zip = new AdmZip(buffer);
 
-  assert.ok(zip.getEntries().some((entry) => entry.entryName.startsWith('word/media/')), 'cover should embed the company logo');
+  assert.ok(!zip.getEntries().some((entry) => entry.entryName.startsWith('word/media/')), 'cover should not embed a logo unless runtime branding supplies one');
   for (const expected of [
     'Technical Proposal',
     'Mine Robot Upgrade',
@@ -96,6 +96,67 @@ test('buildDocxBuffer renders supported cover fields and an optional TOC', async
     assert.match(documentXml, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(documentXml, /TOC [^<]*\\o/);
+});
+
+test('exportWord applies the selected tenant brand to the cover, footer, and logo', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-brand-export-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const outputPath = path.join(tempDir, 'branded.docx');
+  const logoPath = path.join(tempDir, 'brand.png');
+  fs.writeFileSync(logoPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+  const { createExportService } = loadServiceWithElectronMock(async () => ({ canceled: false, filePath: outputPath }));
+  const brandService = {
+    getBrand(companyId) {
+      assert.equal(companyId, 'tenant-acme');
+      return {
+        full_name: 'Acme Robotics Ltd.',
+        short_name: 'Acme',
+        product_name: 'Acme Bid Studio',
+        logo_path: logoPath,
+        footer_text: 'Acme Confidential',
+      };
+    },
+  };
+
+  const result = await createExportService({ brandService }).exportWord(minimalPayload({
+    company_id: 'tenant-acme',
+    cover: { title: 'Proposal', bidder: 'stale bidder' },
+    export_format: { page: { footer_enabled: true, page_number_enabled: false } },
+  }));
+  const zip = new AdmZip(outputPath);
+  const documentXml = zip.readAsText('word/document.xml');
+  const footerXml = zip.readAsText('word/footer1.xml');
+
+  assert.equal(result.success, true);
+  assert.match(documentXml, /投标人：Acme Robotics Ltd\./);
+  assert.doesNotMatch(documentXml, /stale bidder/);
+  assert.match(footerXml, /Acme Confidential/);
+  assert.ok(zip.getEntries().some((entry) => entry.entryName.startsWith('word/media/')));
+  assert.deepEqual(result.warnings, []);
+});
+
+test('exportWord reports a readable warning when the configured brand logo is unavailable', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-brand-warning-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const outputPath = path.join(tempDir, 'missing-logo.docx');
+  const { createExportService } = loadServiceWithElectronMock(async () => ({ canceled: false, filePath: outputPath }));
+
+  const result = await createExportService({
+    brandService: {
+      getBrand: () => ({
+        full_name: 'Acme Robotics Ltd.',
+        product_name: 'Acme Bid Studio',
+        logo_path: path.join(tempDir, 'missing.png'),
+        footer_text: 'Acme Confidential',
+      }),
+    },
+  }).exportWord(minimalPayload({
+    company_id: 'tenant-acme',
+    cover: { title: 'Proposal' },
+  }));
+
+  assert.equal(result.success, true);
+  assert.ok(result.warnings.some((warning) => /品牌 Logo.*不存在/.test(warning)), result.warnings.join('\n'));
 });
 
 test('technical outline keeps nested heading levels without adding a body paragraph for an empty parent', async () => {

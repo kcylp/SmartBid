@@ -10,6 +10,8 @@ import type {
 } from '../types';
 import { canExportFormalWordFromWorkbench } from '../services/formalExportPolicy';
 import { buildBusinessDraftOutline } from '../services/businessDraftOutline';
+import { getBrandDisplay, useBrand } from '../../platform/brandContext';
+import { useSession } from '../../platform/sessionContext';
 
 interface DocumentWritingWorkbenchProps {
   kind: BidWritingKind;
@@ -194,6 +196,10 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
   const copy = workbenchCopy[kind];
   const roles = roleOptions[kind];
   const allowFormalWordExport = canExportFormalWordFromWorkbench(kind);
+  const { session } = useSession();
+  const brandDisplay = getBrandDisplay(useBrand());
+  const bidderWasEditedRef = useRef(false);
+  const automaticBidderRef = useRef(brandDisplay.fullName);
   const [workspace, setWorkspace] = useState<ProjectWorkspaceState | null>(null);
   const [projects, setProjects] = useState<BidWritingProjectSummary[]>([]);
   const [activeProjectId, setActiveProjectId] = useState('');
@@ -215,7 +221,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
     documentTitle: kind === 'business' ? '商务投标文件' : '技术投标文件',
     projectName: '',
     projectNumber: '',
-    bidderName: '中信重工开诚智能装备有限公司',
+    bidderName: brandDisplay.fullName,
     documentDate: todayInputValue(),
     confidentiality: '内部资料',
   });
@@ -223,6 +229,18 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
   const messageEndRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
   const { confirm } = useConfirm();
+
+  useEffect(() => {
+    const previousAutomaticBidder = automaticBidderRef.current;
+    const nextAutomaticBidder = brandDisplay.fullName;
+    setCoverFields((previous) => {
+      if (bidderWasEditedRef.current || (previous.bidderName && previous.bidderName !== previousAutomaticBidder)) {
+        return previous;
+      }
+      return { ...previous, bidderName: nextAutomaticBidder };
+    });
+    automaticBidderRef.current = nextAutomaticBidder;
+  }, [brandDisplay.fullName]);
 
   const bridge = window.citichic?.bidWriting as unknown as BidWritingBridge | undefined;
   const enabledMaterials = useMemo(
@@ -576,6 +594,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
     const requestId = 'bid-writing-export-' + Date.now() + '-' + Math.random().toString(36).slice(2);
     const basePayload = {
       requestId,
+      company_id: session.companyId,
       project_id: projectId,
       document_kind: kind,
       project_name: coverFields.projectName.trim(),
@@ -991,7 +1010,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                         </label>
                         <label>
                           <span>投标人</span>
-                          <input value={coverFields.bidderName} onChange={(event) => setCoverFields((previous) => ({ ...previous, bidderName: event.target.value }))} disabled={busyAction === 'export'} />
+                          <input value={coverFields.bidderName} onChange={(event) => { bidderWasEditedRef.current = true; setCoverFields((previous) => ({ ...previous, bidderName: event.target.value })); }} disabled={busyAction === 'export'} />
                         </label>
                         <label>
                           <span>编制日期</span>

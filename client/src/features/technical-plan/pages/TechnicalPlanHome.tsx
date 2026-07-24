@@ -22,6 +22,8 @@ import { BUILT_IN_EXPORT_TEMPLATE_ID, resolveTechnicalExportFormat } from '../se
 import { buildTechnicalWordExportPayload, type TechnicalExportMaterial } from '../services/technicalWordExportPayload';
 import { isTechnicalPlanTaskEventForProject } from '../services/taskEventProject';
 import type { BidWritingExportRecord, BidWritingProjectList } from '../../bid-writing/types';
+import { getBrandDisplay, useBrand } from '../../platform/brandContext';
+import { useSession } from '../../platform/sessionContext';
 
 interface TechnicalPlanHomeProps {
   workflowKind: TechnicalPlanWorkflowKind;
@@ -348,6 +350,10 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
   const { hydrated, projectId: activeTechnicalProjectId, state, setState } = useTechnicalPlanWorkflow();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
+  const { session } = useSession();
+  const brandDisplay = getBrandDisplay(useBrand());
+  const bidderWasEditedRef = useRef(false);
+  const automaticBidderRef = useRef(brandDisplay.fullName);
   const [tenderMarkdown, setTenderMarkdown] = useState('');
   const [originalPlanMarkdown, setOriginalPlanMarkdown] = useState('');
   const [userRequirements, setUserRequirements] = useState('');
@@ -382,10 +388,21 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     documentTitle: '技术投标文件',
     projectName: '',
     tenderNumber: '',
-    bidder: '中信重工开诚智能装备有限公司',
+    bidder: brandDisplay.fullName,
     documentDate: todayInputValue(),
     confidentiality: '',
   });
+  useEffect(() => {
+    const previousAutomaticBidder = automaticBidderRef.current;
+    const nextAutomaticBidder = brandDisplay.fullName;
+    setExportCoverFields((previous) => {
+      if (bidderWasEditedRef.current || (previous.bidder && previous.bidder !== previousAutomaticBidder)) {
+        return previous;
+      }
+      return { ...previous, bidder: nextAutomaticBidder };
+    });
+    automaticBidderRef.current = nextAutomaticBidder;
+  }, [brandDisplay.fullName]);
   const [activeExportProjectId, setActiveExportProjectId] = useState('');
   const [activeExportProjectName, setActiveExportProjectName] = useState('');
   const [technicalExportHistory, setTechnicalExportHistory] = useState<BidWritingExportRecord[]>([]);
@@ -988,6 +1005,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
       const basePayload = buildTechnicalWordExportPayload({
         requestId,
         projectId: exportProjectId,
+        companyId: session.companyId,
         projectName: exportCoverFields.projectName,
         documentTitle: exportCoverFields.documentTitle,
         tenderNumber: exportCoverFields.tenderNumber,
@@ -1531,7 +1549,7 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
                 </label>
                 <label>
                   <span>投标人</span>
-                  <input value={exportCoverFields.bidder} onChange={(event) => setExportCoverFields((previous) => ({ ...previous, bidder: event.target.value }))} disabled={isExporting} />
+                  <input value={exportCoverFields.bidder} onChange={(event) => { bidderWasEditedRef.current = true; setExportCoverFields((previous) => ({ ...previous, bidder: event.target.value })); }} disabled={isExporting} />
                 </label>
                 <label>
                   <span>编制日期</span>

@@ -301,7 +301,7 @@ function SupportModal({ visible, onClose, display }: { visible: boolean; onClose
 
           <div className="support-modal-footer">
             <span>定制开发：kcylp</span>
-            <strong>中信重工开诚智能装备有限公司 自动化技术部</strong>
+            <strong>{display.footerText}</strong>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

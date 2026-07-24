@@ -188,11 +188,11 @@ function CompaniesTab({ companies, selectedCompanyId, onSelect, reload }: Compan
           <div className="platform-form-grid">
             <label className="platform-field platform-field--full">
               <span>公司全称 *</span>
-              <input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="如：中信重工开诚智能装备有限公司" />
+              <input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="如：华东智能科技有限公司" />
             </label>
             <label className="platform-field">
               <span>公司简称</span>
-              <input value={form.short_name} onChange={(e) => setForm({ ...form, short_name: e.target.value })} placeholder="如：中信重工" />
+              <input value={form.short_name} onChange={(e) => setForm({ ...form, short_name: e.target.value })} placeholder="如：华东智科" />
             </label>
             <label className="platform-field">
               <span>用户容量上限</span>
@@ -325,7 +325,7 @@ function DepartmentsTab({ companyId, companies }: DepartmentsTabProps) {
         <div className="platform-form-grid">
           <label className="platform-field platform-field--full">
             <span>部门名称</span>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：自动化技术部" />
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：投标业务部" />
           </label>
         </div>
         <div className="platform-form-actions">

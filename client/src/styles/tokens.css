@@ -1,13 +1,13 @@
 /* [1-25] root vars + universal box-sizing reset */
 :root {
-  /* 品牌源色：BrandProvider 在登录后用 tenant.getBrand 注入，未注入时回退到中信重工品牌红。
+  /* 品牌源色：BrandProvider 在登录后用 tenant.getBrand 注入，未注入时回退到 SmartBid 中性色。
    * 业务样式统一消费 --yb-* 令牌；如需按公司改色，只改这里的 --citichic-brand-* 即可全局联动。 */
-  --citichic-brand-primary: #c8102e;
-  --citichic-brand-primary-rgb: 200, 16, 46;
+  --citichic-brand-primary: #1f2937;
+  --citichic-brand-primary-rgb: 31, 41, 55;
   --citichic-brand-secondary: #1f2937;
   --citichic-brand-accent: #2563eb;
 
-  /* CITIC Heavy Industries brand palette */
+  /* Runtime tenant brand palette */
   --yb-primary: var(--citichic-brand-primary);
   --yb-primary-hover: color-mix(in srgb, var(--citichic-brand-primary) 86%, #000);
   --yb-primary-deep: color-mix(in srgb, var(--citichic-brand-primary) 72%, #000);

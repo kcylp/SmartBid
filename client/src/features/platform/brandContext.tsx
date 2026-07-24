@@ -2,7 +2,23 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { PlatformBrandConfig } from './types';
 import { useSession } from './sessionContext';
 
-const BrandContext = createContext<PlatformBrandConfig | null>(null);
+export const DEFAULT_BRAND: PlatformBrandConfig = {
+  full_name: 'SmartBid Workbench',
+  short_name: 'smartbid',
+  product_name: '智能投标工作台',
+  primary_color: '#1f2937',
+  secondary_color: '#475569',
+  accent_color: '#2563eb',
+  logo_path: '',
+  footer_text: 'Powered by SmartBid Workbench · 基于 AGPL-3.0 协议',
+  modules: {},
+};
+
+function createDefaultBrand(): PlatformBrandConfig {
+  return { ...DEFAULT_BRAND, modules: { ...DEFAULT_BRAND.modules } };
+}
+
+const BrandContext = createContext<PlatformBrandConfig | null>(createDefaultBrand());
 
 /** 将 #RRGGBB 转为 "r, g, b" 字符串，供 rgba(var(--citichic-brand-primary-rgb), a) 使用 */
 function hexToRgbTriplet(hex: string): string | null {
@@ -42,25 +58,40 @@ interface BrandProviderProps {
  */
 export function BrandProvider({ children }: BrandProviderProps) {
   const { session } = useSession();
-  const [brand, setBrand] = useState<PlatformBrandConfig | null>(null);
+  const [brand, setBrand] = useState<PlatformBrandConfig>(() => createDefaultBrand());
 
   const companyId = session.companyId;
 
   useEffect(() => {
     let cancelled = false;
     const tenant = window.citichic?.tenant;
-    if (!tenant) return;
+    const localDefault = createDefaultBrand();
+    setBrand(localDefault);
+    injectBrandCss(localDefault);
 
-    tenant
-      .getBrand(companyId)
-      .then((resolved) => {
-        if (cancelled) return;
-        setBrand(resolved);
-        injectBrandCss(resolved);
-      })
-      .catch((error) => {
-        console.warn('加载品牌配置失败，沿用默认品牌', error);
-      });
+    if (!tenant) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void (async () => {
+      let resolved: PlatformBrandConfig;
+      try {
+        resolved = await tenant.getBrand(companyId);
+      } catch (error) {
+        console.warn('加载租户品牌配置失败，尝试平台默认品牌', error);
+        try {
+          resolved = await tenant.getDefaultBrand();
+        } catch (fallbackError) {
+          console.warn('加载平台默认品牌失败，使用本地中性品牌', fallbackError);
+          resolved = localDefault;
+        }
+      }
+      if (cancelled) return;
+      setBrand(resolved);
+      injectBrandCss(resolved);
+    })();
 
     return () => {
       cancelled = true;
@@ -71,17 +102,17 @@ export function BrandProvider({ children }: BrandProviderProps) {
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;
 }
 
-/** 读取当前品牌；加载完成前为 null，调用方应提供回退文案（默认中信重工） */
+/** 读取当前品牌；IPC 不可用或加载失败时返回本地中性品牌。 */
 export function useBrand(): PlatformBrandConfig | null {
   return useContext(BrandContext);
 }
 
-/** 给定品牌返回展示用全称/简称/产品名，未加载时回退到中信重工默认 */
+/** 给定品牌返回展示用全称、简称、产品名和页脚，未加载时回退到 SmartBid。 */
 export function getBrandDisplay(brand: PlatformBrandConfig | null) {
   return {
-    fullName: brand?.full_name || '中信重工开诚智能装备有限公司',
-    shortName: brand?.short_name || '中信重工',
-    productName: brand?.product_name || '投标专用客户端',
-    footerText: brand?.footer_text || 'Copyright © 2026 中信重工开诚智能装备有限公司 自动化技术部',
+    fullName: brand?.full_name || DEFAULT_BRAND.full_name,
+    shortName: brand?.short_name || DEFAULT_BRAND.short_name,
+    productName: brand?.product_name || DEFAULT_BRAND.product_name,
+    footerText: brand?.footer_text || DEFAULT_BRAND.footer_text,
   };
 }
