@@ -15,6 +15,14 @@ function walkCjs(directory) {
   });
 }
 
+function walkRendererSources(directory) {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const target = path.join(directory, entry.name);
+    if (entry.isDirectory()) return walkRendererSources(target);
+    return entry.isFile() && /\.(?:ts|tsx)$/.test(target) ? [target] : [];
+  });
+}
+
 function keysMatching(source, expression) {
   return new Set([...source.matchAll(expression)].map((match) => match[1]));
 }
@@ -107,4 +115,10 @@ test('detects catalog-external literals and duplicate registrations', () => {
   const rogueSource = "ipcRenderer.invoke('rogue:test'); ipcMain.handle(IPC_CHANNELS.CONFIG_LOAD, fn); ipcMain.handle(IPC_CHANNELS.CONFIG_LOAD, other);";
   assert.deepEqual(findHardCodedChannelLiterals(rogueSource), ['rogue:test']);
   assert.deepEqual(findDuplicateChannelKeys(rogueSource, /ipcMain\.handle\(IPC_CHANNELS\.([A-Z0-9_]+)/g), ['CONFIG_LOAD']);
+});
+
+test('renderer accesses IPC only through the preload bridge', () => {
+  const rendererFiles = walkRendererSources(path.join(clientRoot, 'src'));
+  const rawCatalogImports = rendererFiles.filter((file) => fs.readFileSync(file, 'utf8').includes('ipc-channels.json'));
+  assert.deepEqual(rawCatalogImports, [], 'renderer must not import the raw IPC catalog');
 });
