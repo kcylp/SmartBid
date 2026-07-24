@@ -109,24 +109,6 @@ const developerMenuItems: AppMenuItem[] = [
         icon: 'code',
       },
       {
-        id: 'developer-prompt-lab',
-        label: 'Prompt调试台',
-        description: '集中观察 Prompt 版本、变量注入和输出约束，便于后续调参。',
-        icon: 'prompt',
-      },
-      {
-        id: 'developer-parser-sandbox',
-        label: '文件解析沙盘',
-        description: '模拟本地解析、MinerU 解析和图片资产入库的调试入口。',
-        icon: 'file',
-      },
-      {
-        id: 'developer-export-preview',
-        label: '导出链路预演',
-        description: '预览 Word、Markdown、Mermaid 图片转换的导出检查路径。',
-        icon: 'export',
-      },
-      {
         id: 'developer-expansion-replace-test',
         label: '扩写替换测试',
         description: '使用真实扩写 patch 应用逻辑，复现 replace 锚点未命中后的追加问题。',

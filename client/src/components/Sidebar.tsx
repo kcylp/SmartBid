@@ -16,6 +16,16 @@ interface SidebarProps {
   onSectionChange: (section: SectionId) => void;
 }
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'citichic.sidebar.collapsed';
+
+function readInitialCollapsedState() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 const navigationIcons: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
   'bid-generation': BidGenerationIcon,
   'technical-plan': DocumentIcon,
@@ -32,13 +42,9 @@ const navigationIcons: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>>
   'template-settings': DocumentIcon,
   'my-templates': DocumentIcon,
   'new-template': DocumentIcon,
-  'export-format': DocumentIcon,
   'bid-opportunity': RadarIcon,
   'developer-test': FlaskIcon,
   'developer-json-test': FlaskIcon,
-  'developer-prompt-lab': FlaskIcon,
-  'developer-parser-sandbox': FlaskIcon,
-  'developer-export-preview': FlaskIcon,
   'developer-expansion-replace-test': FlaskIcon,
   'developer-opencode-agent-test': FlaskIcon,
   settings: GearIcon,
@@ -47,7 +53,7 @@ const navigationIcons: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>>
 
 
 function Sidebar({ activeSection, developerMode, onSectionChange }: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(readInitialCollapsedState);
   const [showSupport, setShowSupport] = useState(false);
   const { showToast } = useToast();
   const brand = useBrand();
@@ -56,6 +62,14 @@ function Sidebar({ activeSection, developerMode, onSectionChange }: SidebarProps
   const display = getBrandDisplay(brand);
   const menuItems = getAppMenuItems(developerMode, modules);
   const activeParent = getParentMenuItemBySection(activeSection, developerMode, modules);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
+    } catch {
+      // Storage can be unavailable in hardened browser contexts.
+    }
+  }, [collapsed]);
 
   const roleLabel = session.subjectType === 'admin'
     ? '超管'

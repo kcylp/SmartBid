@@ -11,16 +11,16 @@ const windowMode = new URLSearchParams(window.location.search).get('window');
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
-    {windowMode === 'token-stats' ? (
-      <DeveloperTokenStatsWindow />
-    ) : (
-      <AppProviders>
+    <AppProviders>
+      {windowMode === 'token-stats' ? (
+        <DeveloperTokenStatsWindow />
+      ) : (
         <WorkspaceDatabaseGate>
           <SessionGuard>
             <App />
           </SessionGuard>
         </WorkspaceDatabaseGate>
-      </AppProviders>
-    )}
+      )}
+    </AppProviders>
   </React.StrictMode>
 );

@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SectionId } from '../shared/types/navigation';
 import { getAppMenuItemById, isSectionEnabled } from './menuConfig';
 import { useBrand } from '../features/platform/brandContext';
-import DeveloperDemoPage, { isDeveloperDemoSection } from '../features/developer/pages/DeveloperDemoPage';
 import SecondaryMenuPage from '../shared/ui/SecondaryMenuPage';
+import RouteErrorBoundary from '../shared/ui/RouteErrorBoundary';
 
 // 路由级页面按需加载，避免首屏打包成单一巨型 index chunk（B-1 代码分割）。
-// SecondaryMenuPage 体积极小且用于父级菜单渲染，DeveloperDemoPage 需要命名导出 isDeveloperDemoSection，二者保持同步加载。
+// SecondaryMenuPage 体积极小且用于父级菜单渲染，保持同步加载。
 const BidOpportunityPage = lazy(() => import('../features/bid-opportunity/pages/BidOpportunityPage'));
 const BusinessBidPage = lazy(() => import('../features/business-bid/pages/BusinessBidPage'));
 const ContentExpansionReplaceTestPage = lazy(() => import('../features/developer/pages/ContentExpansionReplaceTestPage'));
@@ -61,10 +61,6 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
     return <SecondaryMenuPage menuItem={activeMenuItem} onNavigate={onSectionChange} />;
   }
 
-  if (isDeveloperDemoSection(activeSection)) {
-    return <DeveloperDemoPage sectionId={activeSection} />;
-  }
-
   const renderPage = () => {
     switch (activeSection) {
       case 'technical-plan':
@@ -89,12 +85,8 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
           : <MyTemplatesPage onCreateTemplate={() => onSectionChange('new-template')} onEditTemplate={setEditingTemplateId} />;
       case 'new-template':
         return <ExportFormatPage mode="create" />;
-      case 'export-format':
-        return <ExportFormatPage mode="create" />;
       case 'bid-opportunity':
         return <BidOpportunityPage />;
-      case 'developer-test':
-        return null;
       case 'developer-json-test':
         return <DeveloperTestPage />;
       case 'developer-expansion-replace-test':
@@ -110,8 +102,9 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
           <div className="page-stack">
             <section className="panel">
               <div className="secondary-menu-empty">
-                <strong>功能尚未开放</strong>
-                <span>该模块正在开发中，敬请期待。</span>
+                <strong>页面不存在</strong>
+                <span>当前入口无可用页面，可能已被移除或尚未启用。</span>
+                <button type="button" className="primary-action" onClick={() => onSectionChange('bid-generation')}>返回标书生成</button>
               </div>
             </section>
           </div>
@@ -120,9 +113,11 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
   };
 
   return (
-    <Suspense fallback={<PageFallback />}>
-      {renderPage()}
-    </Suspense>
+    <RouteErrorBoundary resetKey={activeSection} onRecover={() => onSectionChange('bid-generation')}>
+      <Suspense fallback={<PageFallback />}>
+        {renderPage()}
+      </Suspense>
+    </RouteErrorBoundary>
   );
 }
 
