@@ -2,30 +2,70 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { validateWordExportPayload } = require('./exportIpc.cjs');
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
+const { registerAppBoundaryIpc } = require('./appBoundaryIpc.cjs');
+const { registerExportIpc, validateWordExportPayload } = require('./exportIpc.cjs');
 
-const indexSource = fs.readFileSync(path.join(__dirname, 'index.cjs'), 'utf8');
-const exportSource = fs.readFileSync(path.join(__dirname, 'exportIpc.cjs'), 'utf8');
 const ipcTypesSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'types', 'ipc.ts'), 'utf8');
 
-function sourceWindow(source, marker, length = 500) {
-  const start = source.indexOf(marker);
-  assert.notEqual(start, -1, 'missing source marker: ' + marker);
-  return source.slice(start, start + length);
+function captureHandlers() {
+  const handlers = new Map();
+  return {
+    handlers,
+    ipcMain: {
+      handle(channel, handler) {
+        handlers.set(channel, handler);
+      },
+    },
+  };
 }
 
-test('open-external is wired through the shared URL boundary validator', () => {
-  assert.ok(indexSource.includes("require('./ipcValidation.cjs')"));
-  assert.ok(sourceWindow(indexSource, 'APP_OPEN_EXTERNAL').includes('validateArgsAsResult([assertSafeUrl]'));
-  assert.ok(!indexSource.includes('function normalizeExternalUrl'));
+test('open-external registers an executable URL boundary handler', async () => {
+  const { handlers, ipcMain } = captureHandlers();
+  const opened = [];
+  registerAppBoundaryIpc({
+    ipcMain,
+    shell: {
+      openExternal: async (url) => opened.push(url),
+    },
+    logger: { warn() {} },
+  });
+
+  const handler = handlers.get(IPC_CHANNELS.APP_OPEN_EXTERNAL);
+  assert.equal(typeof handler, 'function');
+  assert.deepEqual(await handler({}, 'file:///C:/Windows/System32/calc.exe'), {
+    success: false,
+    message: '外部链接打开失败',
+  });
+  assert.deepEqual(opened, []);
+  assert.deepEqual(await handler({}, 'www.example.com'), { success: true });
+  assert.deepEqual(opened, ['https://www.example.com/']);
 });
 
-test('Word export and file opening are wired through shared payload and path validators', () => {
-  assert.ok(exportSource.includes('validateWordExportPayload'));
-  assert.ok(sourceWindow(exportSource, 'EXPORT_WORD').includes('validateArgs([validateWordExportPayload]'));
-  assert.ok(sourceWindow(exportSource, 'EXPORT_OPEN_FILE').includes('validateArgs([validateOpenFilePath]'));
-  assert.ok(exportSource.includes('validateExportOpenPath'));
-  assert.ok(exportSource.includes('getOpenFileAllowedRoots'));
+test('Word export and file opening register executable payload and path boundaries', async () => {
+  const { handlers, ipcMain } = captureHandlers();
+  const exported = [];
+  const opened = [];
+  const allowedRoot = path.join(__dirname, 'approved-exports');
+  registerExportIpc({
+    ipcMain,
+    exportService: {
+      exportWord: async (payload) => { exported.push(payload); return { success: true }; },
+      getOpenFileAllowedRoots: () => [allowedRoot],
+    },
+    shell: {
+      openPath: async (targetPath) => { opened.push(targetPath); return ''; },
+    },
+  });
+
+  const exportHandler = handlers.get(IPC_CHANNELS.EXPORT_WORD);
+  const openHandler = handlers.get(IPC_CHANNELS.EXPORT_OPEN_FILE);
+  assert.equal(typeof exportHandler, 'function');
+  assert.equal(typeof openHandler, 'function');
+  await assert.rejects(() => exportHandler({ sender: { send() {} } }, { document_kind: 'unknown', outline: [] }), /枚举/);
+  assert.deepEqual(exported, []);
+  await assert.rejects(() => openHandler({}, path.join(__dirname, 'outside.docx')), /允许范围/);
+  assert.deepEqual(opened, []);
 });
 
 test('Word export payload validation normalizes kind and enforces enum and size limits', () => {

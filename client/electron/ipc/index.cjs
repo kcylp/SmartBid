@@ -7,6 +7,7 @@ const { registerConfigIpc } = require('./configIpc.cjs');
 const { registerDeveloperIpc } = require('./developerIpc.cjs');
 const { registerDuplicateCheckIpc } = require('./duplicateCheckIpc.cjs');
 const { registerExportIpc } = require('./exportIpc.cjs');
+const { registerAppBoundaryIpc } = require('./appBoundaryIpc.cjs');
 const { registerFileIpc } = require('./fileIpc.cjs');
 const { registerKnowledgeBaseIpc } = require('./knowledgeBaseIpc.cjs');
 const { registerLicenseIpc } = require('./licenseIpc.cjs');
@@ -46,7 +47,7 @@ const { createTechnicalPlanStore } = require('../services/technicalPlanStore.cjs
 const { createTemplateStore } = require('../services/templateStore.cjs');
 const { checkRequiredOnlineServices, getRequiredOnlineServiceStatus } = require('../services/requiredOnlineServices.cjs');
 const { initLocalImageRenderService } = require('../services/localImageRenderService.cjs');
-const { assertSafeUrl, validateArgs, validateArgsAsResult } = require('./ipcValidation.cjs');
+const { validateArgs } = require('./ipcValidation.cjs');
 
 
 function sendToWebContents(webContents, channel, payload) {
@@ -449,17 +450,7 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
     return { success: true };
   });
 
-  ipcMain.handle(IPC_CHANNELS.APP_OPEN_EXTERNAL, validateArgsAsResult([assertSafeUrl], async (_event, externalUrl) => {
-    await shell.openExternal(externalUrl);
-    return { success: true };
-  }, {
-    failureMessage: '外部链接打开失败',
-    onError: (error, args) => {
-      const rawUrl = String(args[0] || '');
-      const preview = rawUrl.length > 300 ? `${rawUrl.slice(0, 300)}...` : rawUrl;
-      console.warn('[app] 打开外部链接失败', { url: preview, message: error.message || String(error) });
-    },
-  }));
+  registerAppBoundaryIpc({ ipcMain, shell });
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_LATEST_VERSION, () => getLatestVersion({ configStore }));
   ipcMain.handle(IPC_CHANNELS.APP_GET_UPDATE_DOWNLOAD_URL, () => getUpdateDownloadUrl({ configStore }));

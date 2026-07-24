@@ -196,7 +196,7 @@ Work checklist:
 - [x] M-7 migration rollback retry and real schema 0 -> 21 coverage.
 - [x] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
 - [x] M-9 task-scoped commits (M1 process rule active).
-- [ ] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
+- [x] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
 - [ ] M-11 bound the full Word export payload, not only outline bytes.
 - [ ] L-1 localize visible English error messages.
 - [ ] L-2 replace permanent version-loading ellipsis with a stable fallback.
@@ -350,3 +350,13 @@ Evidence (2026-07-24):
 - GREEN: each route now resolves through an attempt-scoped lazy controller; the same attempt reuses its component, while Retry increments the attempt and creates a fresh `React.lazy(importer)` instance before the boundary clears its error.
 - The behavior test passed 1/1 and exercises a real first-import rejection followed by a successful second import; `node --check src/app/retryableLazyRoute.mjs`, `npx tsc --noEmit`, `npx vite build`, and `git diff --check` passed.
 - Vite still emits only the existing chunk-size warning. Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt, and Electron ABI 145 restoration remains required before packaged verification.
+
+### M-10 Executable IPC Boundary Registration
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the focused boundary suite failed because no independently executable `appBoundaryIpc.cjs` registration existed; the former assertions only searched source text and could not prove a handler was registered.
+- GREEN: `app:open-external` now registers through an injectable boundary module used by the real IPC index; the behavior test captures the handler, rejects `file://` without calling Shell, normalizes a safe web URL, and verifies the stable result-object error contract.
+- The same suite now captures `registerExportIpc` handlers and proves invalid Word payloads and out-of-root paths are rejected before export or Shell calls. The remaining BackgroundTask type check is tracked under L-5 because it validates a compile-time union rather than an IPC registration boundary.
+- Focused IPC tests passed 6/6, JSON/preload/main catalog consistency passed 2/2, relevant `node --check` commands passed, and `git diff --check` passed. Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt.
