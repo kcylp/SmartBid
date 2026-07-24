@@ -1,10 +1,10 @@
 {
-  "projectName": "citichic-bid-client",
-  "appId": "com.citichic.bid.autodept",
-  "productName": "中信重工开诚智能投标专用",
+  "projectName": "smartbid-client",
+  "appId": "com.smartbid.workbench",
+  "productName": "SmartBid",
   "buildId": "development-build",
-  "gitCommitSha": "6ffaa3860e0f44c390ca6bfa3f4eb541f72dd54c",
-  "builtAt": "2026-07-23T19:33:14.276Z",
+  "gitCommitSha": "2cb18947820ec458448dc9e9e4c57e582560be10",
+  "builtAt": "2026-07-24T11:53:56.941Z",
   "keyId": "official-build-key-2026-01",
   "algorithm": "ECDSA_P256_SHA256",
   "signature": ""

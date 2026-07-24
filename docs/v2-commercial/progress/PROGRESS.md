@@ -181,7 +181,7 @@ Task-scoped commit rule:
 - No M2 implementation, release tag, GitHub push, or public installer publication is allowed before Claude Code reviews the M1 gate report.
 
 Work checklist:
-- [ ] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
+- [x] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
 - [ ] A2 neutral `brandService` defaults and product-identity tests.
 - [ ] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
 - [ ] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
@@ -214,3 +214,14 @@ Baseline evidence (2026-07-24):
 - Branch `codex/v2-m1-whitelabel`; clean worktree before M1 edits.
 - Existing product-identity suite passed 4/4 before A1 RED conversion.
 - M0 final native state remains Electron 41.10.2 / Node 24.18.0 / ABI 145 per approved M0 gate evidence.
+
+### A1 Build Identity
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the updated identity contract failed because the package still reported `citichic-bid-client` instead of `smartbid-client`.
+- GREEN: product-identity tests passed 4/4; generator syntax check passed.
+- Package and build attestation now agree on `smartbid-client`, `com.smartbid.workbench`, and `SmartBid`.
+- New `SMARTBID_*` build/signing variables take precedence while legacy `CITICHIC_*` variables remain compatible.
+- GitHub publish target remains `kcylp/CITICHIC-Bid-Client` by explicit product decision.

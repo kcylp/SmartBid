@@ -35,8 +35,12 @@ function readJsonFile(filePath) {
   }
 }
 
-function parseJwkEnv(name) {
-  const raw = String(process.env[name] || '').trim();
+function readEnv(primaryName, legacyName) {
+  return String(process.env[primaryName] || process.env[legacyName] || '').trim();
+}
+
+function parseJwkEnv(name, legacyName) {
+  const raw = readEnv(name, legacyName);
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -79,7 +83,7 @@ function getGitCommitSha() {
 }
 
 function getBuildId() {
-  const explicit = String(process.env.CITICHIC_BUILD_ID || '').trim();
+  const explicit = readEnv('SMARTBID_BUILD_ID', 'CITICHIC_BUILD_ID');
   if (explicit) return explicit;
   const runId = String(process.env.GITHUB_RUN_ID || '').trim();
   const attempt = String(process.env.GITHUB_RUN_ATTEMPT || '').trim();
@@ -91,9 +95,9 @@ function getBuildId() {
 }
 
 async function main() {
-  const privateJwk = parseJwkEnv('CITICHIC_LICENSE_PRIVATE_KEY_JWK');
+  const privateJwk = parseJwkEnv('SMARTBID_LICENSE_PRIVATE_KEY_JWK', 'CITICHIC_LICENSE_PRIVATE_KEY_JWK');
   const publicJwk = publicJwkFromPrivate(privateJwk)
-    || parseJwkEnv('CITICHIC_LICENSE_PUBLIC_KEY_JWK')
+    || parseJwkEnv('SMARTBID_LICENSE_PUBLIC_KEY_JWK', 'CITICHIC_LICENSE_PUBLIC_KEY_JWK')
     || readJsonFile(publicKeyPath);
   if (!publicJwk) {
     throw new Error('license public key is missing');
@@ -103,13 +107,13 @@ async function main() {
   fs.writeFileSync(publicKeyPath, `${JSON.stringify(publicJwk, null, 2)}\n`, 'utf-8');
 
   const payload = {
-    projectName: packageJson.name || 'citichic-bid-client',
-    appId: packageJson.build?.appId || 'com.citichic.bid.autodept',
-    productName: packageJson.build?.productName || '中信重工开诚智能投标专用',
+    projectName: packageJson.name || 'smartbid-client',
+    appId: packageJson.build?.appId || 'com.smartbid.workbench',
+    productName: packageJson.build?.productName || 'SmartBid',
     buildId: getBuildId(),
     gitCommitSha: getGitCommitSha(),
-    builtAt: String(process.env.CITICHIC_BUILT_AT || '').trim() || new Date().toISOString(),
-    keyId: String(process.env.CITICHIC_LICENSE_KEY_ID || '').trim() || 'official-build-key-2026-01',
+    builtAt: readEnv('SMARTBID_BUILT_AT', 'CITICHIC_BUILT_AT') || new Date().toISOString(),
+    keyId: readEnv('SMARTBID_LICENSE_KEY_ID', 'CITICHIC_LICENSE_KEY_ID') || 'official-build-key-2026-01',
     algorithm: 'ECDSA_P256_SHA256',
   };
   const signature = await signPayload(payload, privateJwk);

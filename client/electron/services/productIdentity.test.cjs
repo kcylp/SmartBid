@@ -9,22 +9,34 @@ function read(relativePath) {
   return fs.readFileSync(path.join(clientRoot, relativePath), 'utf8');
 }
 
-test('product identity uses the full company name and the kcylp release channel', () => {
+test('build identity is neutral SmartBid while updates stay on the approved kcylp repository', () => {
   const packageJson = JSON.parse(read('package.json'));
+  const attestation = JSON.parse(read('electron/resources/build-attestation.json'));
+  const generator = read('scripts/generate-build-attestation.cjs');
   const updateService = read('electron/services/updateService.cjs');
-  const sourceText = [
-    updateService,
-    read('src/components/Sidebar.tsx'),
-    read('src/features/settings/pages/SettingsPage.tsx'),
-  ].join('\n');
 
+  assert.equal(packageJson.name, 'smartbid-client');
+  assert.equal(packageJson.description, '智能投标工作台桌面客户端');
   assert.equal(packageJson.author, 'kcylp');
-  assert.match(packageJson.build.copyright, /中信重工开诚智能装备有限公司 自动化技术部/);
+  assert.equal(packageJson.build.appId, 'com.smartbid.workbench');
+  assert.equal(packageJson.build.productName, 'SmartBid');
+  assert.equal(packageJson.build.copyright, 'Copyright © 2026 kcylp');
+  assert.equal(packageJson.build.artifactName, 'SmartBid-${version}-${os}-${arch}.${ext}');
   assert.equal(packageJson.build.publish[0].owner, 'kcylp');
   assert.equal(packageJson.build.publish[0].repo, 'CITICHIC-Bid-Client');
   assert.match(updateService, /kcylp\/CITICHIC-Bid-Client/);
-  assert.match(sourceText, /中信重工开诚智能装备有限公司/);
-  assert.doesNotMatch(sourceText, /中信重工开诚智能自动化技术部/);
+
+  assert.equal(attestation.projectName, 'smartbid-client');
+  assert.equal(attestation.appId, 'com.smartbid.workbench');
+  assert.equal(attestation.productName, 'SmartBid');
+  assert.match(generator, /packageJson\.name \|\| 'smartbid-client'/);
+  assert.match(generator, /packageJson\.build\?\.appId \|\| 'com\.smartbid\.workbench'/);
+  assert.match(generator, /packageJson\.build\?\.productName \|\| 'SmartBid'/);
+  assert.match(generator, /SMARTBID_BUILD_ID/);
+  assert.match(generator, /SMARTBID_BUILT_AT/);
+  assert.match(generator, /SMARTBID_LICENSE_KEY_ID/);
+  assert.match(generator, /SMARTBID_LICENSE_PRIVATE_KEY_JWK/);
+  assert.match(generator, /SMARTBID_LICENSE_PUBLIC_KEY_JWK/);
 });
 
 function readRuntimeSources(relativeDirectory) {
