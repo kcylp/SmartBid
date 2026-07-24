@@ -172,7 +172,7 @@ Stop line:
 
 ## M1 Whitelabel Commercial Edition
 
-Status: `[IN PROGRESS]`
+Status: `[GATE COMPLETE - AWAITING CLAUDE REVIEW]`
 
 Planned order: A1 -> A2 -> A3 -> A4 -> A5 -> A6 -> M0 residual-risk repairs -> packaged EXE ready smoke -> M1 gate report.
 
@@ -199,16 +199,16 @@ Work checklist:
 - [x] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
 - [x] M-11 bound the full Word export payload, not only outline bytes.
 - [x] L-1 localize visible English error messages.
-- [ ] L-2 replace permanent version-loading ellipsis with a stable fallback.
-- [ ] L-3 remove or connect the currently unused typed channel wrapper.
-- [ ] L-4 remove direct `.mjs` -> `.ts` runtime dependence or prove supported runtime contract.
-- [ ] L-5 replace weak source-regex contracts with behavior tests where practical.
-- [ ] L-6 remove dead `feature-developer.css` styles after proving no consumers.
+- [x] L-2 replace permanent version-loading ellipsis with a stable fallback.
+- [x] L-3 remove or connect the currently unused typed channel wrapper.
+- [x] L-4 remove direct `.mjs` -> `.ts` runtime dependence or prove supported runtime contract.
+- [x] L-5 replace weak source-regex contracts with behavior tests where practical.
+- [x] L-6 remove dead `feature-developer.css` styles after proving no consumers.
 - [x] L-7 add an explicit blocker field to M1 progress tracking.
-- [ ] L-8 remove obsolete trust wording from repository guidance if any remains.
-- [ ] Upgrade packaged smoke to launch `release/win-unpacked/SmartBid.exe` and observe main-window ready.
+- [x] L-8 remove obsolete trust wording from repository guidance if any remains.
+- [x] Upgrade packaged smoke to launch `release/win-unpacked/SmartBid.exe` and observe main-window ready.
 
-Current blocker: none.
+Current blocker: none; stop at M1 pending Claude Code review.
 
 Baseline evidence (2026-07-24):
 - Branch `codex/v2-m1-whitelabel`; clean worktree before M1 edits.
@@ -379,3 +379,24 @@ Evidence (2026-07-24):
 - RED: the focused test could not import a route-error display policy, while the boundary rendered raw `error.message` values such as English chunk loader paths directly into the UI.
 - GREEN: the route error surface now always shows a stable Chinese recovery instruction; the original exception remains available only through `componentDidCatch` diagnostics.
 - Route localization and lazy-retry behavior tests passed 2/2, `npx tsc --noEmit`, `node --check`, and `git diff --check` passed. No native rebuild was performed.
+
+### M1 Gate Completion
+
+Status: `[GATE COMPLETE - AWAITING CLAUDE REVIEW]`
+
+Evidence (2026-07-24):
+- Full Node gate passed 179/179 on Node 24.14.0 / ABI 137 after `npm run rebuild:node`.
+- `npx tsc --noEmit`, `npm run build`, `npm run verify:branding`, `npm run verify:no-private-ai-config`, 132/132 production CommonJS syntax checks, and `git diff --check` passed; only existing non-blocking build warnings remain.
+- Final native state was restored and freshly verified on Electron 41.10.2 / Node 24.18.0 / ABI 145; `better-sqlite3` loaded and completed a real query.
+- Fresh packaged smoke launched `release/win-unpacked/SmartBid.exe`, observed the main window ready at the packaged ASAR renderer URL, and validated 180 IPC channels.
+- Packaged smoke cleanup now retries transient Windows file-handle release; focused cleanup tests passed 6/6, three consecutive real executable launches passed, and no smoke directory or SmartBid/OpenCode/Electron process remained.
+- Technical Word evidence `client/release/gate-evidence/M1-technical-brand-smoke.docx` is 11,919 bytes with SHA-256 `0ba984d9d5e92f94f4ee32d475f57b98d2d8cd187cfd4de328ed6e39d668eae0`; OOXML contains tenant cover identity, project and tender number, tenant header/footer, PAGE field, TOC, and embedded Logo with no legacy bidder identity.
+- L-2 closed in A6 with the stable fallback `版本信息暂不可用`.
+- L-3 removed the unused renderer channel wrapper and extended catalog protection in commit `bf23eb1`.
+- L-4 removed runtime `.mjs` to `.ts` loading and added runtime-module contracts in commit `60f190e`.
+- L-5 replaced the remaining practical source-regex task contract with shared JSON runtime/type parity and executable IPC boundary registration coverage in commits `d2e89dd` and `11a0c11`.
+- L-6 removed retired `feature-developer.css` rules after a consumer contract test in commit `7fc0a13`.
+- L-8 replaced the obsolete local-client trust assumption with explicit untrusted-boundary guidance in commit `5298904`.
+- Release fixture identity was neutralized in `68cf3d7`; transient Windows smoke cleanup was hardened in `43413c8`.
+- No M2 implementation, GitHub push, release publication, tag, repository retargeting, or package version change was performed.
+- Current blocker: none; stop at M1 pending Claude Code review.
