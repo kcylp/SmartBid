@@ -6,9 +6,8 @@ import type { AppMenuItem, SectionId } from '../shared/types/navigation';
 import { useToast } from '../shared/ui';
 import MultiModelBadge from './MultiModelBadge';
 import { useBrand, getBrandDisplay } from '../features/platform/brandContext';
+import { getBrandInitials, toBrandLogoUrl } from '../features/platform/brandLogo';
 import { useSession } from '../features/platform/sessionContext';
-import logoUrl from '../../assets/citic-logo.png';
-import wechatQrUrl from '../../assets/wechat-qr.jpg';
 
 interface SidebarProps {
   activeSection: SectionId;
@@ -60,6 +59,8 @@ function Sidebar({ activeSection, developerMode, onSectionChange }: SidebarProps
   const { session, logout } = useSession();
   const modules = brand?.modules;
   const display = getBrandDisplay(brand);
+  const brandMarkSrc = toBrandLogoUrl(brand.logo_path);
+  const brandInitials = getBrandInitials(display.shortName);
   const menuItems = getAppMenuItems(developerMode, modules);
   const activeParent = getParentMenuItemBySection(activeSection, developerMode, modules);
 
@@ -105,8 +106,8 @@ function Sidebar({ activeSection, developerMode, onSectionChange }: SidebarProps
       <div className="sidebar-surface" />
 
       <div className="brand-block">
-        <div className="brand-mark" aria-hidden="true">
-          <img src={logoUrl} alt={display.fullName} />
+        <div className={`brand-mark ${brandMarkSrc ? '' : 'brand-mark--fallback'}`} aria-hidden="true">
+          {brandMarkSrc ? <img src={brandMarkSrc} alt="" /> : <span>{brandInitials}</span>}
         </div>
         <div className="brand-copy">
           <span>{display.fullName}</span>
@@ -191,11 +192,17 @@ function Sidebar({ activeSection, developerMode, onSectionChange }: SidebarProps
             <MultiModelBadge variant="inline" />
           </div>
         )}
-        {collapsed ? wrapTooltip('支持我们', renderUserGuideButton({ onShowSupport: () => setShowSupport(true) })) : renderUserGuideButton({ onShowSupport: () => setShowSupport(true) })}
+        {collapsed ? wrapTooltip('服务与支持', renderSupportButton({ onShowSupport: () => setShowSupport(true) })) : renderSupportButton({ onShowSupport: () => setShowSupport(true) })}
         {collapsed ? wrapTooltip('设置', renderSettingsButton(activeSection, onSectionChange)) : renderSettingsButton(activeSection, onSectionChange)}
       </div>
       </aside>
-      <SupportModal visible={showSupport} onClose={() => setShowSupport(false)} display={display} />
+      <SupportModal
+        visible={showSupport}
+        onClose={() => setShowSupport(false)}
+        display={display}
+        brandMarkSrc={brandMarkSrc}
+        brandInitials={brandInitials}
+      />
     </>
   );
 }
@@ -233,27 +240,34 @@ function renderSettingsButton(activeSection: SectionId, onSectionChange: (sectio
   );
 }
 
-function renderUserGuideButton({ onShowSupport }: { onShowSupport: () => void }) {
+function renderSupportButton({ onShowSupport }: { onShowSupport: () => void }) {
   return (
     <button
       type="button"
       className="settings-trigger"
       onClick={onShowSupport}
-      aria-label="支持我们"
+      aria-label="服务与支持"
     >
       <span className="nav-icon" aria-hidden="true">
-        <HeartIcon />
+        <SupportIcon />
       </span>
       <span className="settings-copy">
-        <strong>支持我们</strong>
-        <small>微信扫码支持开发</small>
+        <strong>服务与支持</strong>
+        <small>部署与使用说明</small>
       </span>
     </button>
   );
 }
 
+interface SupportModalProps {
+  visible: boolean;
+  onClose: () => void;
+  display: { fullName: string; shortName: string; productName: string; footerText: string };
+  brandMarkSrc: string;
+  brandInitials: string;
+}
 
-function SupportModal({ visible, onClose, display }: { visible: boolean; onClose: () => void; display: { fullName: string; productName: string; footerText: string } }) {
+function SupportModal({ visible, onClose, display, brandMarkSrc, brandInitials }: SupportModalProps) {
   const [version, setVersion] = useState('');
 
   useEffect(() => {
@@ -274,33 +288,45 @@ function SupportModal({ visible, onClose, display }: { visible: boolean; onClose
         <Dialog.Content className="support-modal">
           <div className="support-modal-brandline" aria-hidden="true" />
           <Dialog.Close asChild>
-            <button type="button" className="support-modal-close" aria-label="关闭支持窗口">×</button>
+            <button type="button" className="support-modal-close" aria-label="关闭服务与支持窗口">×</button>
           </Dialog.Close>
 
           <div className="support-modal-header">
-            <img src={logoUrl} alt="" className="support-modal-logo" />
+            <div className={`support-modal-logo ${brandMarkSrc ? '' : 'support-modal-logo--fallback'}`} aria-hidden="true">
+              {brandMarkSrc ? <img src={brandMarkSrc} alt="" /> : <span>{brandInitials}</span>}
+            </div>
             <div>
               <span>{display.fullName}</span>
-              <Dialog.Title>支持我们</Dialog.Title>
+              <Dialog.Title>服务与支持</Dialog.Title>
             </div>
           </div>
 
           <Dialog.Description className="support-modal-desc">
-            感谢您支持{display.productName}的持续完善。
+            {display.productName} 的本机部署、授权、模板与模型接口由使用单位自行管理。
           </Dialog.Description>
 
           <div className="support-modal-product">
             <strong>{display.productName}</strong>
-            <span>版本 {version || '...'}</span>
+            <span>版本 {version || '版本信息暂不可用'}</span>
           </div>
 
-          <div className="support-qr-container">
-            <img src={wechatQrUrl} alt="kcylp 微信收款码" className="support-qr" />
+          <div className="support-guidance-list">
+            <article>
+              <strong>本机数据</strong>
+              <p>项目、标书、模板和知识库默认保存在当前电脑，请由单位管理员安排备份。</p>
+            </article>
+            <article>
+              <strong>模型接口</strong>
+              <p>API 地址、密钥和模型由使用者在设置中自行配置，软件不内置私人密钥。</p>
+            </article>
+            <article>
+              <strong>账号与授权</strong>
+              <p>账号、授权、模板或模型配置问题，请联系本单位的软件部署管理员。</p>
+            </article>
           </div>
-          <p className="support-modal-hint">微信扫码支持开发</p>
 
           <div className="support-modal-footer">
-            <span>定制开发：kcylp</span>
+            <span>{display.shortName}</span>
             <strong>{display.footerText}</strong>
           </div>
         </Dialog.Content>
@@ -309,10 +335,12 @@ function SupportModal({ visible, onClose, display }: { visible: boolean; onClose
   );
 }
 
-function HeartIcon(props: SVGProps<SVGSVGElement>) {
+function SupportIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
-      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M6 6l3.9 3.9M18 6l-3.9 3.9M6 18l3.9-3.9M18 18l-3.9-3.9" />
     </svg>
   );
 }

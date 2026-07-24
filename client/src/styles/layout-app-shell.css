@@ -101,6 +101,13 @@
   object-fit: contain;
 }
 
+.brand-mark span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .brand-copy {
   display: flex;
   min-width: 0;

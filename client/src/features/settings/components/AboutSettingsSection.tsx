@@ -1,12 +1,7 @@
 import MultiModelBadge from '../../../components/MultiModelBadge';
 import { getBrandDisplay, useBrand } from '../../platform/brandContext';
-import citicLogoUrl from '../../../../assets/citic-logo.png';
-import citicHqUrl from '../../../../assets/citic-hq.jpg';
+import { getBrandInitials, toBrandLogoUrl } from '../../platform/brandLogo';
 
-/**
- * 从 SettingsPage 抽取的「关于」标签页（B-2 拆分的第一步：先剥离最自包含的显示型 tab）。
- * 该标签页仅展示品牌、版本、更新、隐私与许可证信息，不读写 config，故只需传入更新相关的状态与回调。
- */
 interface AboutSettingsSectionProps {
   appVersion: string;
   updateStatusText: string;
@@ -16,6 +11,8 @@ interface AboutSettingsSectionProps {
   onInstallUpdate: () => void;
   onOpenLicenseActivation: () => void;
 }
+
+const SOURCE_REPOSITORY = 'https://github.com/kcylp/CITICHIC-Bid-Client';
 
 function AboutSettingsSection({
   appVersion,
@@ -28,6 +25,9 @@ function AboutSettingsSection({
 }: AboutSettingsSectionProps) {
   const brand = useBrand();
   const display = getBrandDisplay(brand);
+  const brandMarkSrc = toBrandLogoUrl(brand.logo_path);
+  const brandInitials = getBrandInitials(display.shortName);
+  const versionText = appVersion || '版本信息暂不可用';
 
   return (
     <section className="settings-page-section about-section">
@@ -35,29 +35,26 @@ function AboutSettingsSection({
         <span />
         <strong>关于</strong>
       </div>
-      <div className="about-hero" style={{ backgroundImage: `linear-gradient(120deg, rgba(14,18,28,0.88) 0%, rgba(14,18,28,0.55) 55%, rgba(200,16,46,0.35) 100%), url(${citicHqUrl})` }}>
-        <div className="about-hero-brand">
-          <img className="about-hero-logo" src={citicLogoUrl} alt={display.fullName} />
-          <div className="about-hero-copy">
-            <span className="about-hero-eyebrow">{display.fullName}</span>
-            <strong className="about-hero-title">{display.productName}</strong>
-            <span className="about-hero-sub">{display.shortName}</span>
-          </div>
+
+      <header className="about-identity">
+        <div className={`about-identity-mark ${brandMarkSrc ? '' : 'about-identity-mark--fallback'}`} aria-hidden="true">
+          {brandMarkSrc ? <img src={brandMarkSrc} alt="" /> : <span>{brandInitials}</span>}
         </div>
-        <div className="about-hero-models">
-          <MultiModelBadge variant="stacked" />
+        <div className="about-identity-copy">
+          <span>{display.fullName}</span>
+          <strong>{display.productName}</strong>
+          <small>{display.shortName}</small>
         </div>
-        <div className="about-hero-meta">
-          <span>定制开发：kcylp</span>
-          <span>{display.footerText}</span>
+        <div className="about-identity-models">
+          <MultiModelBadge variant="inline" />
         </div>
-      </div>
+      </header>
 
       <div className="about-overview">
         <article className="about-update-card">
           <div className="about-card-head">
-            <span>自动更新</span>
-            <strong>当前版本 {appVersion || '...'}</strong>
+            <span>版本信息</span>
+            <strong>当前版本 {versionText}</strong>
           </div>
           <p>{updateStatusText}</p>
           <button
@@ -75,23 +72,23 @@ function AboutSettingsSection({
             {updateStatus === 'downloaded' ? '安装并重启' : updateBusy ? '检查中...' : '检查更新'}
           </button>
         </article>
+
         <article className="about-info-card about-links-card">
-          <span>信息与授权</span>
+          <span>授权与发布</span>
           <ul className="about-links-list">
             <li className="about-links-item">
-              <span className="about-links-label">定制版仓库</span>
-              <a
-                className="about-links-value is-link"
-                href="https://github.com/kcylp/CITICHIC-Bid-Client"
-                target="_blank"
-                rel="noreferrer"
-              >
+              <span className="about-links-label">公开源代码与更新仓库</span>
+              <a className="about-links-value is-link" href={SOURCE_REPOSITORY} target="_blank" rel="noreferrer">
                 kcylp/CITICHIC-Bid-Client
               </a>
             </li>
             <li className="about-links-item">
-              <span className="about-links-label">定制开发者</span>
-              <span className="about-links-value">白标商业版 · {display.fullName}</span>
+              <span className="about-links-label">软件许可证</span>
+              <span className="about-links-value">AGPL-3.0 · LICENSE · NOTICE</span>
+            </li>
+            <li className="about-links-item">
+              <span className="about-links-label">第三方软件归属</span>
+              <span className="about-links-value">以 NOTICE 及安装包随附声明为准</span>
             </li>
           </ul>
           <button type="button" className="about-links-activate" onClick={onOpenLicenseActivation}>
@@ -99,49 +96,62 @@ function AboutSettingsSection({
           </button>
         </article>
       </div>
-      <div className="privacy-statement">
+
+      <section className="about-compliance" aria-labelledby="about-compliance-title">
+        <div className="about-compliance-head">
+          <span>合规信息</span>
+          <strong id="about-compliance-title">开源许可与源码获取</strong>
+        </div>
+        <div className="about-compliance-grid">
+          <article>
+            <strong>LICENSE</strong>
+            <p>本软件按 AGPL-3.0 发布，完整许可证文件随源代码和商业安装包提供。</p>
+          </article>
+          <article>
+            <strong>NOTICE</strong>
+            <p>原项目归属、第三方组件及必要声明以 NOTICE 文件中的记录为准。</p>
+          </article>
+          <article>
+            <strong>源码获取</strong>
+            <p>公开源码、版本记录与更新发布统一通过当前 GitHub 仓库提供。</p>
+          </article>
+        </div>
+      </section>
+
+      <section className="privacy-statement" aria-labelledby="about-privacy-title">
         <div className="privacy-statement-head">
-          <span>Privacy</span>
-          <strong>隐私声明</strong>
-          <p>本产品数据全部存储在您的本地电脑，不会上传到任何第三方服务器。</p>
+          <span>隐私</span>
+          <strong id="about-privacy-title">本机数据与联网边界</strong>
+          <p>业务资料默认保存在本机；只有用户主动使用联网功能时，数据才会发送到对应的公开信息源、更新仓库或用户自行配置的模型服务商。</p>
         </div>
         <div className="privacy-list">
           <article className="privacy-item">
             <span>01</span>
-            <strong>业务数据全部留在本机</strong>
-            <p>您配置的 API Key、导入的招标文件、解析后的文档内容、生成的方案正文、模板配置、采集到的招标公告数据，均保存在本机工作目录中，不会上传到我们的服务器。其中 API Key 使用系统级加密（Windows DPAPI）存储，仅本机可解密。</p>
+            <strong>业务资料默认留在本机</strong>
+            <p>项目、标书、模板、知识库和招标信息保存在本机工作目录，请由使用单位自行备份。</p>
           </article>
           <article className="privacy-item">
             <span>02</span>
-            <strong>AI 处理仅发送给您配置的服务商</strong>
-            <p>当您使用 AI 生成、解析、评标等功能时，应用会把完成任务所需的文件内容发送给您自行配置的模型端点（如 DeepSeek、OpenAI 等）。数据离开本机后由您选择的服务商处理，不经过我们的服务器，我们也不会留存任何请求内容或生成结果。</p>
+            <strong>模型接口由用户配置</strong>
+            <p>API 地址、密钥和模型由用户自行添加；AI 任务所需内容会直接发送给所选服务商处理。</p>
           </article>
           <article className="privacy-item">
             <span>03</span>
-            <strong>不连接原项目运营后台</strong>
-            <p>应用不会向原项目的公告、资源、授权或统计后台上报页面访问和功能使用情况。只有检查本软件 GitHub 更新、获取公开招标信息，或调用您自行配置的模型与文档服务时，才会按对应功能发起网络请求。</p>
+            <strong>联网动作可识别</strong>
+            <p>检查更新、采集公开招标信息和调用模型接口时会联网，软件不内置私人 API 密钥。</p>
           </article>
           <article className="privacy-item">
             <span>04</span>
-            <strong>您始终拥有数据控制权</strong>
-            <p>您可以随时在设置中查看本地数据存储位置、清空项目数据，或关闭 AI 详细日志。卸载应用即可彻底删除本机上的全部业务数据。</p>
+            <strong>数据由使用单位管理</strong>
+            <p>账号、授权、备份、清理和数据留存策略由本机用户及部署单位管理员负责。</p>
           </article>
         </div>
-      </div>
-      <div className="about-license-block">
-        <div className="about-license-head">
-          <span>License</span>
-          <strong>开源许可证</strong>
-        </div>
-        <p>本软件基于 AGPL-3.0 开源协议发布，安装包内随附 LICENSE 与 NOTICE 文件。</p>
-        <p className="about-license-source">
-          源码获取：
-          <a className="about-links-value is-link" href="https://github.com/kcylp/CITICHIC-Bid-Client" target="_blank" rel="noreferrer">
-            github.com/kcylp/CITICHIC-Bid-Client
-          </a>
-        </p>
-      </div>
-      <p className="about-tribute">{display.footerText}</p>
+      </section>
+
+      <footer className="about-tribute">
+        <strong>致敬原开源开发者</strong>
+        <span>{display.footerText}</span>
+      </footer>
     </section>
   );
 }

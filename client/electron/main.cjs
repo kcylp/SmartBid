@@ -246,6 +246,7 @@ function registerAssetProtocol() {
         'generated-images': getGeneratedImagesDir(app),
         'imported-images': getImportedImagesDir(app),
         'image-library': getImageLibraryDir(app),
+        'branding': path.join(app.getPath('userData'), 'branding'),
       };
       const rootDir = assetRoots[url.hostname];
       if (!rootDir) {

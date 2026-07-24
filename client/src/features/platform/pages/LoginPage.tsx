@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { DEFAULT_BRAND, getBrandDisplay } from '../brandContext';
+import { getBrandInitials, toBrandLogoUrl } from '../brandLogo';
 import type { PlatformSession } from '../types';
 
 interface LoginPageProps {
@@ -24,6 +25,8 @@ function LoginPage({ onAuthenticated }: LoginPageProps) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [brand, setBrand] = useState(DEFAULT_BRAND);
   const brandDisplay = getBrandDisplay(brand);
+  const brandMarkSrc = toBrandLogoUrl(brand.logo_path);
+  const brandInitials = getBrandInitials(brandDisplay.shortName);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,10 +133,10 @@ function LoginPage({ onAuthenticated }: LoginPageProps) {
         onSubmit={mode === 'login' ? handleLogin : handleReset}
       >
         <div className="auth-brand">
-          {brand.logo_path ? (
-            <img src={brand.logo_path} alt={brandDisplay.fullName + ' Logo'} className="auth-brand-mark" />
+          {brandMarkSrc ? (
+            <img src={brandMarkSrc} alt={brandDisplay.fullName + ' Logo'} className="auth-brand-mark" />
           ) : (
-            <div className="auth-brand-mark auth-brand-mark--fallback" aria-hidden="true">SB</div>
+            <div className="auth-brand-mark auth-brand-mark--fallback" aria-hidden="true">{brandInitials}</div>
           )}
           <div className="auth-brand-copy">
             <span>{brandDisplay.fullName}</span>

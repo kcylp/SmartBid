@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../../../shared/ui';
 import { createDefaultBrand, getBrandDisplay, useBrandContext } from '../brandContext';
+import { getBrandInitials, toBrandLogoUrl } from '../brandLogo';
 import type { PlatformBrandConfig } from '../types';
 
 const MODULE_OPTIONS: Array<{ id: string; label: string }> = [
@@ -155,7 +156,8 @@ function BrandSettingsPanel({
     }
   };
 
-  const initials = useMemo(() => (display.shortName || 'SB').slice(0, 2).toUpperCase(), [display.shortName]);
+  const initials = useMemo(() => getBrandInitials(display.shortName), [display.shortName]);
+  const brandMarkSrc = useMemo(() => toBrandLogoUrl(brand.logo_path), [brand.logo_path]);
   const isDisabled = disabled || busy;
 
   if (loading) return <div className="platform-admin-empty">正在加载品牌配置...</div>;
@@ -205,7 +207,7 @@ function BrandSettingsPanel({
         </div>
         <div className="brand-logo-layout">
           <div className="brand-logo-preview" aria-label="Logo 预览">
-            {brand.logo_path ? <img src={brand.logo_path} alt={display.fullName + ' Logo'} /> : <span>{initials}</span>}
+            {brandMarkSrc ? <img src={brandMarkSrc} alt={display.fullName + ' Logo'} /> : <span>{initials}</span>}
           </div>
           <div className="brand-logo-control">
             <button type="button" className="platform-admin-row-btn" disabled={isDisabled} onClick={() => { void pickLogo(); }}>
@@ -236,7 +238,7 @@ function BrandSettingsPanel({
         </div>
         <div className="brand-preview" style={{ borderColor: brand.primary_color }}>
           <div className="brand-preview-mark" style={{ backgroundColor: brand.primary_color }}>
-            {brand.logo_path ? <img src={brand.logo_path} alt="" /> : <span>{initials}</span>}
+            {brandMarkSrc ? <img src={brandMarkSrc} alt="" /> : <span>{initials}</span>}
           </div>
           <div className="brand-preview-copy">
             <strong>{display.productName}</strong>

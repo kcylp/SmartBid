@@ -273,3 +273,17 @@ Evidence (2026-07-24):
 - The retained public update repository `kcylp/CITICHIC-Bid-Client` remains explicitly allowed by product decision; release identity must otherwise be neutral SmartBid.
 - Real-project `node scripts/verify-branding.cjs` currently exits 1 with 12 actionable A6 findings in the old support/payment UI, payment asset, and stale `dist`; this is the intended inverse gate before A6 cleanup.
 - Syntax checks and `git diff --check` passed. Native modules were not used; retained release target remains Electron 41.10.2 / ABI 145.
+
+### A6 Compliance Cleanup
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the real-project inverse branding gate failed on fixed-company support/about content, personal payment artwork, and the legacy static HTML title; the first post-cleanup rerun still failed on `dist/index.html`, tracing the source to `client/index.html`.
+- GREEN: `npm run verify:branding` passed after rebuilding `dist`; the focused A6/branding/service/identity suite passed 16/16.
+- Sidebar, login, brand preview, support, and About surfaces now resolve the runtime tenant Logo through the managed `citichic-asset://branding/` protocol, with neutral initials when no Logo is configured.
+- Removed fixed company/factory artwork and the personal WeChat payment asset; support now explains local data, user-managed model endpoints, and account licensing without private payment or API-key content.
+- About now presents runtime identity, version/update/licensing, AGPL-3.0 LICENSE/NOTICE/source attribution, accurate local/network boundaries, and the retained tribute to the original open-source developers.
+- L-2 is closed: missing version data renders the stable Chinese fallback `版本信息暂不可用` instead of a loading ellipsis.
+- `npx tsc --noEmit`, `npx vite build`, all production CommonJS `node --check` checks, and `git diff --check` passed. Vite retains only the existing chunk-size warning.
+- No native rebuild was performed during A6; the retained release target remains Electron 41.10.2 / ABI 145.
