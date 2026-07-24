@@ -58,7 +58,8 @@ function seedDatabase(db) {
 test('resetAdminPassword changes only the target admin password and sessions', () => {
   const db = createTestDatabase();
   seedDatabase(db);
-  const service = createAuthService({ db });
+  const fixedNow = new Date('2030-02-03T04:05:06.000Z');
+  const service = createAuthService({ db, clock: () => fixedNow });
 
   const result = service.resetAdminPassword({
     username: ' administrator ',
@@ -76,7 +77,7 @@ test('resetAdminPassword changes only the target admin password and sessions', (
   const businessData = db.prepare('SELECT id, title FROM business_data').get();
   assert.equal(businessData.id, 'bid-1');
   assert.equal(businessData.title, 'existing bid data');
-  assert.match(admin.updated_at, /^2026-07-23T/);
+  assert.equal(admin.updated_at, fixedNow.toISOString());
   db.close();
 });
 
@@ -119,5 +120,38 @@ test('resetAdminPassword requires matching password confirmation', () => {
     () => service.resetAdminPassword({ username: 'administrator', password: 'new-password', confirmPassword: 'different', confirmation: 'RESET' }),
     /\u4e24\u6b21\u8f93\u5165\u7684\u5bc6\u7801\u4e0d\u4e00\u81f4/
   );
+  db.close();
+});
+
+test('validateSession deletes a session just beyond the expiry boundary', () => {
+  const db = createTestDatabase();
+  const fixedNow = new Date('2030-02-03T04:05:06.000Z');
+  db.prepare(
+    'INSERT INTO mt_sessions (token, subject_type, subject_id, display_name, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run('expired-session', 'admin', 'admin-1', 'admin', new Date(fixedNow.getTime() - 1).toISOString(), '2030-02-03T00:00:00.000Z');
+  const service = createAuthService({ db, clock: () => fixedNow });
+
+  assert.equal(service.validateSession('expired-session'), null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM mt_sessions WHERE token = ?').get('expired-session').count, 0);
+  db.close();
+});
+
+test('validateSession accepts a session just inside the expiry boundary', () => {
+  const db = createTestDatabase();
+  const fixedNow = new Date('2030-02-03T04:05:06.000Z');
+  const expiresAt = new Date(fixedNow.getTime() + 1).toISOString();
+  db.prepare(
+    'INSERT INTO mt_sessions (token, subject_type, subject_id, display_name, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run('active-session', 'admin', 'admin-1', 'admin', expiresAt, '2030-02-03T00:00:00.000Z');
+  const service = createAuthService({ db, clock: () => fixedNow });
+
+  assert.deepEqual(service.validateSession('active-session'), {
+    token: 'active-session',
+    subjectType: 'admin',
+    subjectId: 'admin-1',
+    displayName: 'admin',
+    role: 'admin',
+  });
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM mt_sessions WHERE token = ?').get('active-session').count, 1);
   db.close();
 });

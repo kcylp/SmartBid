@@ -21,7 +21,13 @@
     "verify-opencode-tools": "node scripts/verify-opencode-tools.cjs",
     "smoke:electron-native": "electron scripts/electron-native-smoke.cjs",
     "start": "electron .",
-    "verify:branding": "node scripts/verify-branding.cjs"
+    "verify:branding": "node scripts/verify-branding.cjs",
+    "rebuild:node": "npm rebuild better-sqlite3",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "test:node": "npm run rebuild:node && node --test",
+    "test:electron": "npm run rebuild:electron && npm run smoke:electron-native",
+    "smoke:packaged": "electron scripts/packaged-artifact-smoke.cjs",
+    "test:packaged": "npm run build && electron-builder --win dir && npm run smoke:packaged"
   },
   "build": {
     "appId": "com.citichic.bid.autodept",
@@ -34,6 +40,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "shared/**/*",
       "!electron/**/*.test.cjs",
       "assets/**/*",
       "package.json"
@@ -132,6 +139,7 @@
     "xlsx": "npm:@e965/xlsx@^0.20.3"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.10.0",
     "@types/plist": "^3.0.5",

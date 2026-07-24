@@ -1,10 +1,6 @@
 const crypto = require('node:crypto');
 const { verifyPassword, hashPassword } = require('../utils/passwordHash.cjs');
 
-function nowIso() {
-  return new Date().toISOString();
-}
-
 function generateId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(6).toString('hex')}`;
 }
@@ -15,10 +11,12 @@ function generateToken() {
 
 const SESSION_DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function createAuthService({ backend = 'local', db }) {
+function createAuthService({ backend = 'local', db, clock = () => new Date() }) {
+  const nowIso = () => clock().toISOString();
+  const nowMs = () => clock().getTime();
   function issueSession({ subjectType, subjectId, displayName, ttlMs, extra }) {
     const token = generateToken();
-    const expiresAt = new Date(Date.now() + (Number(ttlMs) || SESSION_DEFAULT_TTL_MS)).toISOString();
+    const expiresAt = new Date(nowMs() + (Number(ttlMs) || SESSION_DEFAULT_TTL_MS)).toISOString();
     db.prepare(
       'INSERT INTO mt_sessions (token, subject_type, subject_id, display_name, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     ).run(token, subjectType, subjectId, displayName, expiresAt, nowIso());
@@ -78,7 +76,7 @@ function createAuthService({ backend = 'local', db }) {
     if (!token) return null;
     const row = db.prepare('SELECT * FROM mt_sessions WHERE token = ?').get(String(token));
     if (!row) return null;
-    if (new Date(row.expires_at).getTime() < Date.now()) {
+    if (new Date(row.expires_at).getTime() < nowMs()) {
       db.prepare('DELETE FROM mt_sessions WHERE token = ?').run(row.token);
       return null;
     }
