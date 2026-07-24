@@ -1,7 +1,7 @@
 ﻿# v2.0.0 Commercialization Progress
 
 Updated: 2026-07-24
-Branch: `codex/v2-m0-foundation`
+Branch: `codex/v2-m1-whitelabel`
 Baseline: `v1.0.2` / `9e41556` / schema 21
 
 ## M0 Foundation Repairs
@@ -169,3 +169,48 @@ Repair evidence (2026-07-24):
 
 Stop line:
 - Claude Code revalidated all five repairs and formally approved M0. M1 may start on `codex/v2-m1-whitelabel`; task-scoped commits are mandatory from this point.
+
+## M1 Whitelabel Commercial Edition
+
+Status: `[IN PROGRESS]`
+
+Planned order: A1 -> A2 -> A3 -> A4 -> A5 -> A6 -> M0 residual-risk repairs -> packaged EXE ready smoke -> M1 gate report.
+
+Task-scoped commit rule:
+- Each A task and each independent residual-risk repair must be verified and committed before the next task starts.
+- No M2 implementation, release tag, GitHub push, or public installer publication is allowed before Claude Code reviews the M1 gate report.
+
+Work checklist:
+- [ ] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
+- [ ] A2 neutral `brandService` defaults and product-identity tests.
+- [ ] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
+- [ ] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
+- [ ] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
+- [ ] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
+- [ ] M-1 Chinese numbered paragraph false-heading prevention.
+- [ ] M-2 introduction-before-first-heading preservation.
+- [ ] M-3 `export:open-file` allowed-root enforcement, including UNC/absolute path denial.
+- [ ] M-4 strengthen IPC catalog tests for out-of-catalog literals and duplicate runtime registrations.
+- [x] M-5 direct `@electron/rebuild` devDependency (closed in M0).
+- [x] M-6 fixed-clock `validateSession` +/-1 ms boundaries (closed in M0).
+- [ ] M-7 migration rollback retry and real schema 0 -> 21 coverage.
+- [ ] M-8 ErrorBoundary recovery for rejected `React.lazy` imports.
+- [x] M-9 task-scoped commits (M1 process rule active).
+- [ ] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
+- [ ] M-11 bound the full Word export payload, not only outline bytes.
+- [ ] L-1 localize visible English error messages.
+- [ ] L-2 replace permanent version-loading ellipsis with a stable fallback.
+- [ ] L-3 remove or connect the currently unused typed channel wrapper.
+- [ ] L-4 remove direct `.mjs` -> `.ts` runtime dependence or prove supported runtime contract.
+- [ ] L-5 replace weak source-regex contracts with behavior tests where practical.
+- [ ] L-6 remove dead `feature-developer.css` styles after proving no consumers.
+- [x] L-7 add an explicit blocker field to M1 progress tracking.
+- [ ] L-8 remove obsolete trust wording from repository guidance if any remains.
+- [ ] Upgrade packaged smoke to launch `release/win-unpacked/SmartBid.exe` and observe main-window ready.
+
+Current blocker: none.
+
+Baseline evidence (2026-07-24):
+- Branch `codex/v2-m1-whitelabel`; clean worktree before M1 edits.
+- Existing product-identity suite passed 4/4 before A1 RED conversion.
+- M0 final native state remains Electron 41.10.2 / Node 24.18.0 / ABI 145 per approved M0 gate evidence.
