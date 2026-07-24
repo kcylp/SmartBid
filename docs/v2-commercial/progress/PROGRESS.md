@@ -184,7 +184,7 @@ Work checklist:
 - [x] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
 - [x] A2 neutral `brandService` defaults and product-identity tests.
 - [x] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
-- [ ] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
+- [x] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
 - [ ] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
 - [ ] A6 remove personal payment entry; rebuild About/Service and Support compliance surfaces.
 - [ ] M-1 Chinese numbered paragraph false-heading prevention.
@@ -247,3 +247,16 @@ Evidence (2026-07-24):
 - Main-process export resolves the tenant brand after workspace database startup and applies its full name, footer, and optional logo without mutating the renderer payload.
 - The legacy `window.citichic` bridge remains frozen while `window.smartbid` exposes the same bridge object.
 - `npx tsc --noEmit`, `npx vite build`, production CommonJS syntax checks, and `git diff --check` passed. Native state remained Electron ABI 145; these A3 checks did not rebuild native modules.
+
+
+### A4 Brand Management
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the A4 contract suite failed because the initialization wizard did not use the standard `window.smartbid.brand.update` path; TypeScript also exposed the legacy platform-update mismatch, missing shared editor import, unsupported icon dependency, and the interim support-modal display type.
+- GREEN: brand management contracts passed 3/3, brand service behavior passed 5/5, brand IPC registration passed 1/1, and JSON/preload/main-process IPC consistency passed 1/1.
+- Platform defaults persist under an internal reserved scope, tenant brands inherit platform defaults, tenant/platform reset semantics are covered, and selected Logo files are copied into the managed userData branding directory.
+- Initialization now saves the platform brand before creating the first administrator; Settings and Platform Admin share one brand editor with identity, colors, footer, Logo, preview, module toggles, save, and reset flows.
+- Legacy `tenant:*` brand IPC and `window.citichic` remain compatible; the preferred renderer API is `window.smartbid.brand`.
+- `npx tsc --noEmit`, `npx vite build`, production CommonJS syntax checks, and `git diff --check` passed. The build still contained legacy company/payment assets scheduled for A5/A6 removal. Native modules were not rebuilt during A4; the retained state is Electron 41.10.2 / ABI 145.

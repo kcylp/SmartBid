@@ -645,6 +645,12 @@ export interface CitichicBridge {
     evaluate: (payload: AiEvaluationRequest) => Promise<AiEvaluationResult>;
     getDefaultCriteria: () => Promise<string[]>;
   };
+  brand: {
+    get: (companyId?: string) => Promise<PlatformBrandConfig>;
+    update: (companyId: string | undefined, patch: Partial<PlatformBrandConfig>) => Promise<PlatformBrandConfig>;
+    reset: (companyId?: string) => Promise<PlatformBrandConfig>;
+    pickLogo: (companyId?: string) => Promise<{ canceled: boolean; path: string }>;
+  };
   tenant: {
     login: (payload: { username: string; password: string; ttlMs?: number }) => Promise<PlatformSession>;
     logout: (token: string) => Promise<{ success: boolean }>;

@@ -7,8 +7,9 @@ import type { AgentModeScenariosConfig, AgentSelfCheckResult, AgentToolCheckResu
 import type { SettingsPageState } from '../types';
 import TextModelSwitchPanel from '../components/TextModelSwitchPanel';
 import AboutSettingsSection from '../components/AboutSettingsSection';
+import BrandSettingsPanel from '../../platform/components/BrandSettingsPanel';
 
-type SettingsTab = 'general' | 'text-model' | 'image-model' | 'components' | 'agent' | 'about';
+type SettingsTab = 'general' | 'text-model' | 'image-model' | 'components' | 'agent' | 'brand' | 'about';
 type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'error' | 'disabled';
 type AgentSelfCheckUiStatus = 'untested' | 'checking' | 'normal' | 'busy' | 'error';
 
@@ -18,6 +19,7 @@ const settingsTabs: Array<{ id: SettingsTab; label: string }> = [
   { id: 'image-model', label: '生图模型' },
   { id: 'components', label: '组件设置' },
   { id: 'agent', label: '智能体配置' },
+  { id: 'brand', label: '品牌' },
   { id: 'about', label: '关于' },
 ];
 
@@ -2149,6 +2151,16 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
               <pre>{agentSelfCheckResult.detail_text}</pre>
             </div>
           )}
+        </section>
+      )}
+
+      {activeTab === 'brand' && (
+        <section className="settings-page-section">
+          <div className="settings-section-title">
+            <span />
+            <strong>企业品牌</strong>
+          </div>
+          <BrandSettingsPanel showModules />
         </section>
       )}
 

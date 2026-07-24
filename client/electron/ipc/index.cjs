@@ -1,5 +1,5 @@
 const IPC_CHANNELS = require('../../shared/ipc-channels.json');
-const { ipcMain, shell } = require('electron');
+const { dialog, ipcMain, shell } = require('electron');
 const { registerAgentIpc } = require('./agentIpc.cjs');
 const { registerAiIpc } = require('./aiIpc.cjs');
 const { registerBidWritingIpc } = require('./bidWritingIpc.cjs');
@@ -152,6 +152,10 @@ const workspaceDatabaseChannels = [
   IPC_CHANNELS.TENANT_GRANT_ENTITLEMENT,
   IPC_CHANNELS.TENANT_REVOKE_ENTITLEMENT,
   IPC_CHANNELS.TENANT_LIST_ENTITLEMENTS,
+  IPC_CHANNELS.BRAND_GET,
+  IPC_CHANNELS.BRAND_UPDATE,
+  IPC_CHANNELS.BRAND_RESET,
+  IPC_CHANNELS.BRAND_PICK_LOGO,
   IPC_CHANNELS.TENANT_GET_BRAND,
   IPC_CHANNELS.TENANT_UPSERT_BRAND,
   IPC_CHANNELS.TENANT_GET_DEFAULT_BRAND,
@@ -248,7 +252,7 @@ function registerWorkspaceDatabaseServices({ app, mainWindow, configStore, aiSer
   registerAiEvaluationIpc({ aiEvaluationService });
   const authService = createAuthService({ backend: 'local', db: sqliteDatabase.db });
   const entitlementService = createEntitlementService({ backend: 'local', db: sqliteDatabase.db });
-  const brandService = createBrandService({ backend: 'local', db: sqliteDatabase.db });
+  const brandService = createBrandService({ backend: 'local', db: sqliteDatabase.db, app, dialog });
   const userAdminService = createUserAdminService({ backend: 'local', db: sqliteDatabase.db });
   registerPlatformIpc({ authService, entitlementService, brandService, userAdminService });
   const tenderRadarService = createTenderRadarService({ db: sqliteDatabase.db, mainWindow });

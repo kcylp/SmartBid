@@ -253,7 +253,7 @@ function renderUserGuideButton({ onShowSupport }: { onShowSupport: () => void })
 }
 
 
-function SupportModal({ visible, onClose, display }: { visible: boolean; onClose: () => void; display: { fullName: string; productName: string } }) {
+function SupportModal({ visible, onClose, display }: { visible: boolean; onClose: () => void; display: { fullName: string; productName: string; footerText: string } }) {
   const [version, setVersion] = useState('');
 
   useEffect(() => {

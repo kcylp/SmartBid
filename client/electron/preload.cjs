@@ -236,6 +236,12 @@ const bridge = {
     evaluate: (payload) => ipcRenderer.invoke(IPC_CHANNELS.AI_EVALUATION_EVALUATE, payload),
     getDefaultCriteria: () => ipcRenderer.invoke(IPC_CHANNELS.AI_EVALUATION_DEFAULT_CRITERIA),
   },
+  brand: {
+    get: (companyId) => ipcRenderer.invoke(IPC_CHANNELS.BRAND_GET, companyId),
+    update: (companyId, patch) => ipcRenderer.invoke(IPC_CHANNELS.BRAND_UPDATE, companyId, patch),
+    reset: (companyId) => ipcRenderer.invoke(IPC_CHANNELS.BRAND_RESET, companyId),
+    pickLogo: (companyId) => ipcRenderer.invoke(IPC_CHANNELS.BRAND_PICK_LOGO, companyId),
+  },
   tenant: {
     login: (payload) => ipcRenderer.invoke(IPC_CHANNELS.TENANT_LOGIN, payload),
     logout: (token) => ipcRenderer.invoke(IPC_CHANNELS.TENANT_LOGOUT, token),

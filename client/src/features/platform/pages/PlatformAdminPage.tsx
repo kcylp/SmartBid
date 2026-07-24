@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useConfirm, useToast } from '../../../shared/ui';
+import BrandSettingsPanel from '../components/BrandSettingsPanel';
 import type {
-  PlatformBrandConfig,
   PlatformCompany,
   PlatformDepartment,
   PlatformEntitlementRecord,
@@ -17,15 +17,6 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'users', label: '用户' },
   { id: 'entitlements', label: '授权' },
   { id: 'brand', label: '品牌' },
-];
-
-/** 品牌模块开关可选清单（键对应 menuConfig 顶层组） */
-const MODULE_OPTIONS: Array<{ id: string; label: string }> = [
-  { id: 'bid-generation', label: '标书生成' },
-  { id: 'template-settings', label: '模版设置' },
-  { id: 'knowledge-base', label: '知识库' },
-  { id: 'bid-check', label: '标书检查' },
-  { id: 'bid-opportunity', label: '投标机会' },
 ];
 
 const EMPTY_COMPANY_FORM = { full_name: '', short_name: '', user_capacity: 100 };
@@ -688,141 +679,15 @@ function EntitlementsTab({ companies }: { companies: PlatformCompany[] }) {
 /* ---------------- 品牌 ---------------- */
 
 function BrandTab({ companyId, companies }: { companyId: string; companies: PlatformCompany[] }) {
-  const { showToast } = useToast();
-  const [brand, setBrand] = useState<PlatformBrandConfig | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      setBrand(await window.citichic!.tenant.getBrand(companyId || undefined));
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '加载品牌失败', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [companyId, showToast]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  const setField = <K extends keyof PlatformBrandConfig>(key: K, value: PlatformBrandConfig[K]) => {
-    setBrand((current) => (current ? { ...current, [key]: value } : current));
-  };
-
-  const toggleModule = (id: string, enabled: boolean) => {
-    setBrand((current) => (current ? { ...current, modules: { ...current.modules, [id]: enabled } } : current));
-  };
-
-  const save = async () => {
-    if (!brand) return;
-    setBusy(true);
-    try {
-      const patch: Partial<PlatformBrandConfig> = {
-        full_name: brand.full_name,
-        short_name: brand.short_name,
-        product_name: brand.product_name,
-        primary_color: brand.primary_color,
-        secondary_color: brand.secondary_color,
-        accent_color: brand.accent_color,
-        logo_path: brand.logo_path,
-        footer_text: brand.footer_text,
-        modules: brand.modules,
-      };
-      const saved = await window.citichic!.tenant.upsertBrand(companyId, patch);
-      setBrand(saved);
-      showToast('品牌配置已保存（下次启动或刷新后生效）', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '保存失败', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const scopeLabel = useMemo(() => {
-    if (!companyId) return '默认品牌（平台级）';
-    return companies.find((c) => c.company_id === companyId)?.full_name || companyId;
-  }, [companyId, companies]);
-
-  if (loading || !brand) {
-    return <div className="platform-admin-empty">加载中…</div>;
-  }
+  const scopeLabel = companyId
+    ? companies.find((company) => company.company_id === companyId)?.full_name || companyId
+    : '默认品牌（平台级）';
 
   return (
-    <>
-      <div className="platform-admin-toolbar">
-        <span>编辑范围：{scopeLabel}</span>
-        {!companyId && <span style={{ color: 'var(--yb-text-muted)' }}>未选择公司时编辑平台默认品牌。</span>}
-      </div>
-      <div className="platform-form-card">
-        <h3>品牌信息</h3>
-        <div className="platform-form-grid">
-          <label className="platform-field platform-field--full">
-            <span>公司全称</span>
-            <input value={brand.full_name} onChange={(e) => setField('full_name', e.target.value)} />
-          </label>
-          <label className="platform-field">
-            <span>公司简称</span>
-            <input value={brand.short_name} onChange={(e) => setField('short_name', e.target.value)} />
-          </label>
-          <label className="platform-field">
-            <span>产品名称</span>
-            <input value={brand.product_name} onChange={(e) => setField('product_name', e.target.value)} />
-          </label>
-          <label className="platform-field platform-field--full">
-            <span>页脚文案</span>
-            <input value={brand.footer_text} onChange={(e) => setField('footer_text', e.target.value)} />
-          </label>
-        </div>
-      </div>
-
-      <div className="platform-form-card">
-        <h3>品牌配色</h3>
-        <div className="platform-form-grid">
-          {([
-            ['primary_color', '主色'],
-            ['secondary_color', '辅色'],
-            ['accent_color', '强调色'],
-          ] as const).map(([key, label]) => (
-            <label key={key} className="platform-field">
-              <span>{label}</span>
-              <div className="platform-color-row">
-                <input type="color" value={brand[key]} onChange={(e) => setField(key, e.target.value)} />
-                <input value={brand[key]} onChange={(e) => setField(key, e.target.value)} />
-              </div>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="platform-form-card">
-        <h3>功能模块开关</h3>
-        <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--yb-text-muted)' }}>
-          关闭的模块对该公司用户隐藏侧边栏入口；未勾选视为开启。
-        </p>
-        <div className="platform-modules-grid">
-          {MODULE_OPTIONS.map((option) => {
-            const checked = brand.modules[option.id] !== false;
-            return (
-              <label key={option.id} className="platform-module-toggle">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={(e) => toggleModule(option.id, e.target.checked)}
-                />
-                {option.label}
-              </label>
-            );
-          })}
-        </div>
-        <div className="platform-form-actions">
-          <button type="button" className="platform-admin-row-btn platform-admin-row-btn--primary" disabled={busy} onClick={save}>
-            {busy ? '保存中…' : '保存品牌配置'}
-          </button>
-        </div>
-      </div>
-    </>
+    <BrandSettingsPanel
+      companyId={companyId || undefined}
+      scopeLabel={scopeLabel}
+      showModules
+    />
   );
 }
