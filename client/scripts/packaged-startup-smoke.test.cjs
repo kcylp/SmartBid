@@ -5,7 +5,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 
-const { assertReadyEvidence, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
+const { assertReadyEvidence, removeSmokeDirectory, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
 
 test('waitForReadyEvidence returns parsed evidence after the packaged window loads', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-packaged-wait-'));
@@ -45,4 +45,20 @@ test('waitForReadyEvidence rejects an early packaged process exit', async (t) =>
 
 test('ready evidence must describe the SmartBid packaged file URL', () => {
   assert.throws(() => assertReadyEvidence({ event: 'did-finish-load', pid: 1, title: 'Other', url: 'https://example.com' }), /SmartBid/);
+});
+
+test('removeSmokeDirectory enables bounded retries for transient Windows file locks', () => {
+  let call;
+  const fsModule = {
+    rmSync(target, options) {
+      call = { target, options };
+    },
+  };
+
+  removeSmokeDirectory('C:\\temp\\smartbid-smoke', fsModule);
+
+  assert.deepEqual(call, {
+    target: 'C:\\temp\\smartbid-smoke',
+    options: { recursive: true, force: true, maxRetries: 20, retryDelay: 100 },
+  });
 });

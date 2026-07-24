@@ -6,6 +6,15 @@ function readReadyEvidence(readyFile, fsModule = fs) {
   return JSON.parse(fsModule.readFileSync(readyFile, 'utf8'));
 }
 
+function removeSmokeDirectory(directoryPath, fsModule = fs) {
+  fsModule.rmSync(directoryPath, {
+    recursive: true,
+    force: true,
+    maxRetries: 20,
+    retryDelay: 100,
+  });
+}
+
 function waitForReadyEvidence({ child, readyFile, timeoutMs = 60000, pollMs = 100, fsModule = fs }) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -85,6 +94,7 @@ function waitForChildExit(child, timeoutMs = 15000) {
 
 module.exports = {
   assertReadyEvidence,
+  removeSmokeDirectory,
   waitForChildExit,
   waitForReadyEvidence,
 };

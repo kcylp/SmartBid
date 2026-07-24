@@ -3,7 +3,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { assertReadyEvidence, waitForChildExit, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
+const { assertReadyEvidence, removeSmokeDirectory, waitForChildExit, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
 
 const clientRoot = path.resolve(__dirname, '..');
 const defaultUnpackedDir = path.join(clientRoot, 'release', 'win-unpacked');
@@ -67,7 +67,7 @@ async function run() {
     );
   } finally {
     forceStopProcessTree(child);
-    fs.rmSync(smokeRoot, { recursive: true, force: true });
+    removeSmokeDirectory(smokeRoot);
   }
 }
 
