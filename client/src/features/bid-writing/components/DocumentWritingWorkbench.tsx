@@ -9,6 +9,7 @@ import type {
   BidWritingWorkspaceState,
 } from '../types';
 import { canExportFormalWordFromWorkbench } from '../services/formalExportPolicy';
+import { buildBusinessDraftOutline } from '../services/businessDraftOutline';
 
 interface DocumentWritingWorkbenchProps {
   kind: BidWritingKind;
@@ -567,6 +568,11 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       return;
     }
 
+    const outlineResult = buildBusinessDraftOutline(content, coverFields.documentTitle.trim());
+    if (outlineResult.warning) {
+      showToast(outlineResult.warning, 'info');
+    }
+
     const requestId = 'bid-writing-export-' + Date.now() + '-' + Math.random().toString(36).slice(2);
     const basePayload = {
       requestId,
@@ -584,14 +590,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       },
       include_toc: includeToc,
       include_ai_disclaimer: false,
-      outline: [
-        {
-          id: kind + '-draft',
-          title: coverFields.documentTitle.trim(),
-          description: '',
-          content,
-        },
-      ],
+      outline: outlineResult.outline,
       export_format: selectedTemplate?.config || DEFAULT_EXPORT_FORMAT,
       materials: (workspace?.materials || []).filter((material) => material.enabled),
     };

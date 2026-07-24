@@ -22,6 +22,22 @@ function readDocumentXml(buffer) {
   return zip.readAsText('word/document.xml');
 }
 
+function numberedHeading(size) {
+  return {
+    font: '黑体',
+    size,
+    alignment: '两端对齐',
+    bold: false,
+    text_color: '#243048',
+    spacing_before_pt: 10,
+    spacing_after_pt: 10,
+    first_line_indent_chars: 0,
+    line_spacing: 1,
+    numbering_format: 'outline-decimal',
+    numbering_template: '',
+  };
+}
+
 function loadServiceWithElectronMock(showSaveDialog) {
   delete require.cache[servicePath];
   const originalLoad = Module._load;
@@ -80,6 +96,38 @@ test('buildDocxBuffer renders supported cover fields and an optional TOC', async
     assert.match(documentXml, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(documentXml, /TOC [^<]*\\o/);
+});
+
+test('technical outline keeps nested heading levels without adding a body paragraph for an empty parent', async () => {
+  const { buildDocxBuffer } = loadServiceWithElectronMock(async () => ({ canceled: true }));
+  const buffer = await buildDocxBuffer(minimalPayload({
+    document_kind: 'technical',
+    export_format: {
+      headings: [numberedHeading('小二'), numberedHeading('四号')],
+    },
+    outline: [{
+      id: '1',
+      title: '总体技术方案',
+      content: '',
+      children: [{
+        id: '1.1',
+        title: '系统架构设计',
+        content: '采用分层控制架构。',
+      }],
+    }],
+  }));
+  const documentXml = readDocumentXml(buffer);
+  const paragraphs = [...documentXml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)].map((match) => match[0]);
+  const parentIndex = paragraphs.findIndex((paragraph) => paragraph.includes('总体技术方案'));
+  const childIndex = paragraphs.findIndex((paragraph) => paragraph.includes('系统架构设计'));
+
+  assert.notEqual(parentIndex, -1);
+  assert.equal(childIndex, parentIndex + 1, 'empty parent content must not create an empty body paragraph');
+  assert.match(paragraphs[parentIndex], /w:pStyle w:val="Heading1"/);
+  assert.match(paragraphs[parentIndex], />1 总体技术方案</);
+  assert.match(paragraphs[childIndex], /w:pStyle w:val="Heading2"/);
+  assert.match(paragraphs[childIndex], />1\.1 系统架构设计</);
+  assert.match(documentXml, /采用分层控制架构/);
 });
 
 test('exportWord enforces docx, writes atomically, validates OOXML, and returns integrity metadata', async (t) => {

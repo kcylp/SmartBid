@@ -1952,12 +1952,13 @@ async function addChapterFrameRows(rows, items, context, level = 1) {
       level,
     ));
 
+    if (String(item.content || '').trim()) {
+      const bodyChildren = [];
+      await addMarkdownContent(bodyChildren, item.content, context);
+      rows.push(buildChapterContentRow(context.exportFormat, bodyChildren));
+    }
+
     if (isLeaf) {
-      if (String(item.content || '').trim()) {
-        const bodyChildren = [];
-        await addMarkdownContent(bodyChildren, item.content, context);
-        rows.push(buildChapterContentRow(context.exportFormat, bodyChildren));
-      }
       context.convertedLeafCount = (context.convertedLeafCount || 0) + 1;
       reportConversionProgress(context, `已处理 ${context.convertedLeafCount}/${context.stats?.leafCount || context.convertedLeafCount} 个正文小节。`);
       continue;
@@ -1982,10 +1983,11 @@ async function addOutlineItems(children, items, context, level = 1) {
 
     children.push(buildOutlineHeadingParagraph(item, context, level));
 
+    if (String(item.content || '').trim()) {
+      await addMarkdownContent(children, item.content, context);
+    }
+
     if (!item.children?.length) {
-      if (String(item.content || '').trim()) {
-        await addMarkdownContent(children, item.content, context);
-      }
       context.convertedLeafCount = (context.convertedLeafCount || 0) + 1;
       reportConversionProgress(context, `已处理 ${context.convertedLeafCount}/${context.stats?.leafCount || context.convertedLeafCount} 个正文小节。`);
       continue;
