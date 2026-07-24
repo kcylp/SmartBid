@@ -198,7 +198,7 @@ Work checklist:
 - [x] M-9 task-scoped commits (M1 process rule active).
 - [x] M-10 replace source-text-only IPC boundary assertions with executable registration coverage where practical.
 - [x] M-11 bound the full Word export payload, not only outline bytes.
-- [ ] L-1 localize visible English error messages.
+- [x] L-1 localize visible English error messages.
 - [ ] L-2 replace permanent version-loading ellipsis with a stable fallback.
 - [ ] L-3 remove or connect the currently unused typed channel wrapper.
 - [ ] L-4 remove direct `.mjs` -> `.ts` runtime dependence or prove supported runtime contract.
@@ -370,3 +370,12 @@ Evidence (2026-07-24):
 - GREEN: validation now normalizes `document_kind` and measures the complete payload object once, so cover data, preamble, brand fields, outline, and future fields share the same 100 MiB ceiling before the export service runs.
 - Focused IPC and Word-export regressions passed 16/16, including business/technical output, tenant branding, nested headings, atomic writes, preflight blocking, and open-file authorization. `npx tsc --noEmit`, relevant `node --check`, and `git diff --check` passed.
 - Tests ran on Node 24.14.0 / ABI 137; native modules were not rebuilt.
+
+### L-1 Route Error Localization
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the focused test could not import a route-error display policy, while the boundary rendered raw `error.message` values such as English chunk loader paths directly into the UI.
+- GREEN: the route error surface now always shows a stable Chinese recovery instruction; the original exception remains available only through `componentDidCatch` diagnostics.
+- Route localization and lazy-retry behavior tests passed 2/2, `npx tsc --noEmit`, `node --check`, and `git diff --check` passed. No native rebuild was performed.

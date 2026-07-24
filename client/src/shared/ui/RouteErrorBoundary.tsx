@@ -1,4 +1,5 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
+import { getRouteErrorDisplayMessage } from '../../app/routeErrorMessage.mjs';
 
 interface RouteErrorBoundaryProps {
   children: ReactNode;
@@ -47,7 +48,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
           <section className="panel">
             <div className="secondary-menu-empty" role="alert">
               <strong>页面加载失败</strong>
-              <span>{this.state.error.message || '页面发生未知错误，请重试。'}</span>
+              <span>{getRouteErrorDisplayMessage(this.state.error)}</span>
               <div className="inline-actions">
                 <button type="button" className="primary-action" onClick={this.retry}>重试</button>
                 <button type="button" className="secondary-action" onClick={this.props.onRecover}>返回标书生成</button>
