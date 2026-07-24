@@ -609,6 +609,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
       },
       include_toc: includeToc,
       include_ai_disclaimer: false,
+      preamble: outlineResult.preamble,
       outline: outlineResult.outline,
       export_format: selectedTemplate?.config || DEFAULT_EXPORT_FORMAT,
       materials: (workspace?.materials || []).filter((material) => material.enabled),

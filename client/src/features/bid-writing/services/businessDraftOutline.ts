@@ -5,6 +5,7 @@ export type BusinessDraftOutlineStrategy = 'markdown' | 'chinese-numbering' | 's
 export interface BusinessDraftOutlineResult {
   outline: OutlineItem[];
   strategy: BusinessDraftOutlineStrategy;
+  preamble?: string;
   warning?: string;
 }
 
@@ -25,12 +26,6 @@ const CHINESE_NUMERAL = '一二三四五六七八九十百零〇两';
 
 function trimContent(lines: string[]): string {
   return lines.join('\n').trim();
-}
-
-function appendPreamble(roots: ParsedHeading[], preamble: string[]): void {
-  const content = trimContent(preamble);
-  if (!content || !roots[0]) return;
-  roots[0].contentLines = [content, ...roots[0].contentLines];
 }
 
 function addHeading(roots: ParsedHeading[], stack: ParsedHeading[], match: HeadingMatch): ParsedHeading {
@@ -82,7 +77,7 @@ function closesFence(line: string, marker: string): boolean {
   return new RegExp('^\\s*' + markerPattern + '{' + marker.length + ',}\\s*$').test(line);
 }
 
-function parseMarkdown(draft: string): OutlineItem[] | null {
+function parseMarkdown(draft: string): Pick<BusinessDraftOutlineResult, 'outline' | 'preamble'> | null {
   const roots: ParsedHeading[] = [];
   const stack: ParsedHeading[] = [];
   const preamble: string[] = [];
@@ -112,8 +107,11 @@ function parseMarkdown(draft: string): OutlineItem[] | null {
   }
 
   if (!roots.length) return null;
-  appendPreamble(roots, preamble);
-  return finalizeHeadings(roots);
+  const introductoryContent = trimContent(preamble);
+  return {
+    outline: finalizeHeadings(roots),
+    ...(introductoryContent ? { preamble: introductoryContent } : {}),
+  };
 }
 
 function isLikelyArabicNumberHeading(title: string): boolean {
@@ -162,7 +160,7 @@ function structuralChineseMatches(lines: string[]): Array<HeadingMatch | null> {
   return matches;
 }
 
-function parseChineseNumbering(draft: string): OutlineItem[] | null {
+function parseChineseNumbering(draft: string): Pick<BusinessDraftOutlineResult, 'outline' | 'preamble'> | null {
   const lines = draft.split(/\r?\n/);
   const matches = structuralChineseMatches(lines);
   if (matches.filter((match) => match?.level === 1).length < 2) return null;
@@ -183,17 +181,21 @@ function parseChineseNumbering(draft: string): OutlineItem[] | null {
     (current?.contentLines || preamble).push(line);
   });
 
-  appendPreamble(roots, preamble);
-  return roots.length ? finalizeHeadings(roots) : null;
+  if (!roots.length) return null;
+  const introductoryContent = trimContent(preamble);
+  return {
+    outline: finalizeHeadings(roots),
+    ...(introductoryContent ? { preamble: introductoryContent } : {}),
+  };
 }
 
 export function buildBusinessDraftOutline(draft: string, fallbackTitle: string): BusinessDraftOutlineResult {
   const content = String(draft || '').trim();
   const markdownOutline = parseMarkdown(content);
-  if (markdownOutline) return { outline: markdownOutline, strategy: 'markdown' };
+  if (markdownOutline) return { ...markdownOutline, strategy: 'markdown' };
 
   const chineseOutline = parseChineseNumbering(content);
-  if (chineseOutline) return { outline: chineseOutline, strategy: 'chinese-numbering' };
+  if (chineseOutline) return { ...chineseOutline, strategy: 'chinese-numbering' };
 
   return {
     outline: [{

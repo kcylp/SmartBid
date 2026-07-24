@@ -66,6 +66,28 @@ test('falls back to Chinese numbering only when at least two top-level sections 
   assert.equal(result.outline[1].id, '2');
 });
 
+test('keeps introductory text before the first heading as document preamble', () => {
+  const markdown = buildBusinessDraftOutline([
+    '本投标文件对招标要求作出完整响应。',
+    '',
+    '# 商务响应',
+    '章节正文。',
+  ].join('\n'), '商务标');
+  const chinese = buildBusinessDraftOutline([
+    '本投标文件对招标要求作出完整响应。',
+    '',
+    '一、投标函',
+    '投标函正文。',
+    '二、报价说明',
+    '报价正文。',
+  ].join('\n'), '商务标');
+
+  assert.equal(markdown.preamble, '本投标文件对招标要求作出完整响应。');
+  assert.equal(markdown.outline[0].content, '章节正文。');
+  assert.equal(chinese.preamble, '本投标文件对招标要求作出完整响应。');
+  assert.equal(chinese.outline[0].content, '投标函正文。');
+});
+
 test('keeps numbered factual lists as body content during Chinese numbering fallback', () => {
   const result = buildBusinessDraftOutline([
     '一、履约安排',
@@ -113,6 +135,7 @@ test('DocumentWritingWorkbench sends the parsed outline and surfaces the parser 
 
   assert.match(source, /buildBusinessDraftOutline/);
   assert.match(source, /outline:\s*outlineResult\.outline/);
+  assert.match(source, /preamble:\s*outlineResult\.preamble/);
   assert.match(source, /if \(outlineResult\.warning\)/);
   assert.match(source, /showToast\(outlineResult\.warning, 'info'\)/);
 });

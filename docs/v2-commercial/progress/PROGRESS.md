@@ -296,3 +296,14 @@ Evidence (2026-07-24):
 - RED: Chinese-numbering fallback promoted `1. 工期 90 天` and `2. 质保期 24 个月` into empty level-three headings; the focused parser suite failed 1/6 on the new factual-list regression.
 - GREEN: Arabic-number heading detection now rejects overlong, sentence-terminated, and inline quantitative fact rows while retaining concise structural headings such as `1. 交付期限`.
 - Focused parser suite passed 6/6, `npx tsc --noEmit` passed, and `git diff --check` reported no whitespace errors.
+
+
+### M-2 Business Preamble Ordering
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: the real DOCX OOXML regression passed the preamble through the renderer payload but failed 1/3 because `buildDocxResult` ignored it; the generated document contained no preamble before the first heading.
+- GREEN: Markdown and Chinese-numbering parsers now return introductory content as a separate `preamble`, the workbench forwards it, and the export service renders it after the optional TOC but before the first outline heading.
+- The parser/workbench suite passed 7/7; the real regular-layout and chapter-frame OOXML suite passed 3/3 and proves the preamble precedes the first business heading in both layouts.
+- The complete export regression suite passed 9/9, `npx tsc --noEmit`, `node --check electron/services/exportService.cjs`, and `git diff --check` passed. Native modules were not rebuilt; retained release target remains Electron 41.10.2 / ABI 145.

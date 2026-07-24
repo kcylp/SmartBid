@@ -2199,6 +2199,9 @@ async function buildDocxResult(payload, options = {}) {
   reportProgress(context, 10, stats.mermaidCount
     ? `准备导出正文，并转换 ${stats.mermaidCount} 张 Mermaid 图。`
     : '准备导出正文。');
+  if (String(payload.preamble || '').trim()) {
+    await addMarkdownContent(children, payload.preamble, context);
+  }
   await addOutlineItems(children, payload.outline || [], context);
   reportProgress(context, 90, '正在生成 Word 文件。');
 

@@ -89,3 +89,27 @@ test('chapter-frame templates also keep parent content before nested sections', 
   assert.match(xml, /边框模板子章节正文/);
   assert.match(xml, /w:tbl/);
 });
+
+test('business preamble is rendered before the first heading in regular and chapter-frame layouts', async () => {
+  const { buildDocxBuffer } = loadService();
+  const basePayload = {
+    project_name: '商务引言顺序测试',
+    preamble: '商务引言必须位于第一章之前。',
+    outline: [{ id: '1', title: '商务响应', content: '章节正文。' }],
+  };
+  const regularXml = documentXml(await buildDocxBuffer(basePayload));
+  const framedXml = documentXml(await buildDocxBuffer({
+    ...basePayload,
+    export_format: {
+      heading_border: { enabled: true, min_heading_left_enabled: false, border_color: '#2174fd' },
+    },
+  }));
+
+  for (const xml of [regularXml, framedXml]) {
+    const preambleIndex = xml.indexOf('商务引言必须位于第一章之前。');
+    const headingIndex = xml.indexOf('商务响应');
+    assert.notEqual(preambleIndex, -1);
+    assert.notEqual(headingIndex, -1);
+    assert.ok(preambleIndex < headingIndex, 'preamble must precede the first business heading');
+  }
+});
