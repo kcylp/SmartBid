@@ -1,5 +1,7 @@
 'use strict';
 
+const IPC_CHANNELS = require('../../../shared/ipc-channels.json');
+
 const path = require('node:path');
 const fs = require('node:fs');
 const { createTenderRadarStore } = require('./store.cjs');
@@ -49,7 +51,7 @@ function createTenderRadarService({ db, mainWindow }) {
     const webContents = mainWindow?.webContents;
     if (!mainWindow || mainWindow.isDestroyed() || !webContents || webContents.isDestroyed()) return;
     try {
-      webContents.send('tender-radar:status', payload);
+      webContents.send(IPC_CHANNELS.TENDER_RADAR_STATUS, payload);
     } catch (error) {
       console.warn('[tender-radar] 发送状态失败', error?.message || String(error));
     }

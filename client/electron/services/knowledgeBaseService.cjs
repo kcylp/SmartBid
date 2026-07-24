@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -1083,7 +1084,7 @@ function createKnowledgeBaseService({ app, aiService, configStore, knowledgeBase
 
   function emitProgress(webContents, document) {
     if (!webContents?.isDestroyed()) {
-      webContents.send('knowledge-base:event', { document });
+      webContents.send(IPC_CHANNELS.KNOWLEDGE_BASE_EVENT, { document });
     }
   }
 

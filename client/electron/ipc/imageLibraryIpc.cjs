@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const { ipcMain, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,12 +31,12 @@ function readImageDimensions(filePath) {
 }
 
 function registerImageLibraryIpc({ imageLibraryStore, app }) {
-  ipcMain.handle('image-library:list', (_event, payload) => imageLibraryStore.list(payload || {}));
-  ipcMain.handle('image-library:categories', () => imageLibraryStore.listCategories());
+  ipcMain.handle(IPC_CHANNELS.IMAGE_LIBRARY_LIST, (_event, payload) => imageLibraryStore.list(payload || {}));
+  ipcMain.handle(IPC_CHANNELS.IMAGE_LIBRARY_CATEGORIES, () => imageLibraryStore.listCategories());
 
-  ipcMain.handle('image-library:update', (_event, imageId, patch) => imageLibraryStore.update(imageId, patch || {}));
+  ipcMain.handle(IPC_CHANNELS.IMAGE_LIBRARY_UPDATE, (_event, imageId, patch) => imageLibraryStore.update(imageId, patch || {}));
 
-  ipcMain.handle('image-library:remove', (_event, imageId) => {
+  ipcMain.handle(IPC_CHANNELS.IMAGE_LIBRARY_REMOVE, (_event, imageId) => {
     const existing = imageLibraryStore.getById(imageId);
     if (existing && existing.id) {
       const root = getImageLibraryDir(app);
@@ -53,7 +54,7 @@ function registerImageLibraryIpc({ imageLibraryStore, app }) {
     return imageLibraryStore.remove(imageId);
   });
 
-  ipcMain.handle('image-library:import-files', async () => {
+  ipcMain.handle(IPC_CHANNELS.IMAGE_LIBRARY_IMPORT_FILES, async () => {
     try {
       const result = await dialog.showOpenDialog({
         title: '选择图片素材',

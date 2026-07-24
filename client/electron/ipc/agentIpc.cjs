@@ -1,15 +1,16 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const { ipcMain } = require('electron');
 
 function registerAgentIpc({ agentService, mainWindow }) {
-  ipcMain.handle('agent:run', async (_event, payload) => agentService.runTask(payload));
-  ipcMain.handle('agent:self-check', async () => agentService.selfCheck());
-  ipcMain.handle('agent:export-self-check-report', async (_event, payload) => agentService.exportSelfCheckReport(payload));
-  ipcMain.handle('agent:get-status', async () => agentService.getStatus());
-  ipcMain.handle('agent:restart', async (_event, reason) => agentService.restart(reason || 'manual'));
+  ipcMain.handle(IPC_CHANNELS.AGENT_RUN, async (_event, payload) => agentService.runTask(payload));
+  ipcMain.handle(IPC_CHANNELS.AGENT_SELF_CHECK, async () => agentService.selfCheck());
+  ipcMain.handle(IPC_CHANNELS.AGENT_EXPORT_SELF_CHECK_REPORT, async (_event, payload) => agentService.exportSelfCheckReport(payload));
+  ipcMain.handle(IPC_CHANNELS.AGENT_GET_STATUS, async () => agentService.getStatus());
+  ipcMain.handle(IPC_CHANNELS.AGENT_RESTART, async (_event, reason) => agentService.restart(reason || 'manual'));
 
   agentService.onStatus?.((status) => {
     if (!mainWindow?.isDestroyed?.() && !mainWindow?.webContents?.isDestroyed?.()) {
-      mainWindow.webContents.send('agent:status', status);
+      mainWindow.webContents.send(IPC_CHANNELS.AGENT_STATUS, status);
     }
   });
 }

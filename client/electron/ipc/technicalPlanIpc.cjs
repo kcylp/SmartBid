@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const { ipcMain } = require('electron');
 
 function registerTechnicalPlanIpc({ technicalPlanStore }) {
@@ -8,26 +9,26 @@ function registerTechnicalPlanIpc({ technicalPlanStore }) {
     });
   };
 
-  ipcMain.handle('technical-plan:load-state', (_event, projectId) => technicalPlanStore.loadTechnicalPlan(projectId));
-  handleForProject('technical-plan:import-tender-document', () => technicalPlanStore.importTenderDocument());
-  handleForProject('technical-plan:import-tender-announcement', (announcement) => technicalPlanStore.importTenderAnnouncement(announcement));
-  handleForProject('technical-plan:import-original-plan-document', (originalPlanUsage) => technicalPlanStore.importOriginalPlanDocument(originalPlanUsage));
-  handleForProject('technical-plan:check-bid-sections', () => technicalPlanStore.checkBidSections());
-  handleForProject('technical-plan:select-bid-section', (selectedSection) => technicalPlanStore.selectBidSection(selectedSection));
-  handleForProject('technical-plan:read-tender-markdown', () => technicalPlanStore.readTenderMarkdown());
-  handleForProject('technical-plan:read-tender-source-markdown', (sourceId) => technicalPlanStore.readTenderSourceMarkdown(sourceId));
-  handleForProject('technical-plan:read-original-plan-markdown', () => technicalPlanStore.readOriginalPlanMarkdown());
-  handleForProject('technical-plan:update-step', (step) => technicalPlanStore.updateStep(step));
-  handleForProject('technical-plan:set-workflow-kind', (workflowKind) => technicalPlanStore.setWorkflowKind(workflowKind));
-  handleForProject('technical-plan:set-original-plan-usage', (originalPlanUsage) => technicalPlanStore.setOriginalPlanUsage(originalPlanUsage));
-  handleForProject('technical-plan:switch-workflow-kind', (workflowKind) => technicalPlanStore.switchWorkflowKind(workflowKind));
-  handleForProject('technical-plan:save-bid-analysis-config', (payload) => technicalPlanStore.saveBidAnalysisConfig(payload));
-  handleForProject('technical-plan:save-outline-config', (payload) => technicalPlanStore.saveOutlineConfig(payload));
-  handleForProject('technical-plan:save-outline', (outlineData) => technicalPlanStore.saveOutline(outlineData));
-  handleForProject('technical-plan:save-global-facts', (globalFacts) => technicalPlanStore.saveGlobalFacts(globalFacts));
-  handleForProject('technical-plan:save-content-generation-options', (options) => technicalPlanStore.saveContentGenerationOptions(options));
-  handleForProject('technical-plan:save-chapter-content', (payload) => technicalPlanStore.saveChapterContent(payload));
-  handleForProject('technical-plan:clear', () => technicalPlanStore.clearTechnicalPlan());
+  ipcMain.handle(IPC_CHANNELS.TECHNICAL_PLAN_LOAD_STATE, (_event, projectId) => technicalPlanStore.loadTechnicalPlan(projectId));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_TENDER_DOCUMENT, () => technicalPlanStore.importTenderDocument());
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_TENDER_ANNOUNCEMENT, (announcement) => technicalPlanStore.importTenderAnnouncement(announcement));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_ORIGINAL_PLAN_DOCUMENT, (originalPlanUsage) => technicalPlanStore.importOriginalPlanDocument(originalPlanUsage));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_CHECK_BID_SECTIONS, () => technicalPlanStore.checkBidSections());
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SELECT_BID_SECTION, (selectedSection) => technicalPlanStore.selectBidSection(selectedSection));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_READ_TENDER_MARKDOWN, () => technicalPlanStore.readTenderMarkdown());
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_READ_TENDER_SOURCE_MARKDOWN, (sourceId) => technicalPlanStore.readTenderSourceMarkdown(sourceId));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_READ_ORIGINAL_PLAN_MARKDOWN, () => technicalPlanStore.readOriginalPlanMarkdown());
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_UPDATE_STEP, (step) => technicalPlanStore.updateStep(step));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SET_WORKFLOW_KIND, (workflowKind) => technicalPlanStore.setWorkflowKind(workflowKind));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SET_ORIGINAL_PLAN_USAGE, (originalPlanUsage) => technicalPlanStore.setOriginalPlanUsage(originalPlanUsage));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SWITCH_WORKFLOW_KIND, (workflowKind) => technicalPlanStore.switchWorkflowKind(workflowKind));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_BID_ANALYSIS_CONFIG, (payload) => technicalPlanStore.saveBidAnalysisConfig(payload));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_OUTLINE_CONFIG, (payload) => technicalPlanStore.saveOutlineConfig(payload));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_OUTLINE, (outlineData) => technicalPlanStore.saveOutline(outlineData));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_GLOBAL_FACTS, (globalFacts) => technicalPlanStore.saveGlobalFacts(globalFacts));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_CONTENT_GENERATION_OPTIONS, (options) => technicalPlanStore.saveContentGenerationOptions(options));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_SAVE_CHAPTER_CONTENT, (payload) => technicalPlanStore.saveChapterContent(payload));
+  handleForProject(IPC_CHANNELS.TECHNICAL_PLAN_CLEAR, () => technicalPlanStore.clearTechnicalPlan());
 }
 
 module.exports = {

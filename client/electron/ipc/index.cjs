@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const { ipcMain, shell } = require('electron');
 const { registerAgentIpc } = require('./agentIpc.cjs');
 const { registerAiIpc } = require('./aiIpc.cjs');
@@ -45,19 +46,8 @@ const { createTechnicalPlanStore } = require('../services/technicalPlanStore.cjs
 const { createTemplateStore } = require('../services/templateStore.cjs');
 const { checkRequiredOnlineServices, getRequiredOnlineServiceStatus } = require('../services/requiredOnlineServices.cjs');
 const { initLocalImageRenderService } = require('../services/localImageRenderService.cjs');
+const { assertSafeUrl, validateArgs, validateArgsAsResult } = require('./ipcValidation.cjs');
 
-function normalizeExternalUrl(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return null;
-  const candidate = /^www\./i.test(raw) ? `https://${raw}` : raw;
-
-  try {
-    const url = new URL(candidate);
-    return ['http:', 'https:'].includes(url.protocol) ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
 
 function sendToWebContents(webContents, channel, payload) {
   if (!webContents || webContents.isDestroyed?.()) {
@@ -74,114 +64,114 @@ function sendToWebContents(webContents, channel, payload) {
 }
 
 const workspaceDatabaseChannels = [
-  'technical-plan:load-state',
-  'technical-plan:import-tender-document',
-  'technical-plan:import-tender-announcement',
-  'technical-plan:import-original-plan-document',
-  'technical-plan:check-bid-sections',
-  'technical-plan:select-bid-section',
-  'technical-plan:read-tender-markdown',
-  'technical-plan:read-original-plan-markdown',
-  'technical-plan:update-step',
-  'technical-plan:set-workflow-kind',
-  'technical-plan:save-outline-config',
-  'technical-plan:save-outline',
-  'technical-plan:save-global-facts',
-  'technical-plan:save-content-generation-options',
-  'technical-plan:save-chapter-content',
-  'technical-plan:clear',
-  'duplicate-check:load-state',
-  'duplicate-check:save-files',
-  'duplicate-check:save-ui-state',
-  'duplicate-check:update-state',
-  'duplicate-check:clear',
-  'rejection-check:load-state',
-  'rejection-check:import-document',
-  'rejection-check:import-tender-from-technical-plan',
-  'rejection-check:remove-document',
-  'rejection-check:save-ui-state',
-  'rejection-check:update-state',
-  'rejection-check:clear',
-  'knowledge-base:get-migration-status',
-  'knowledge-base:migrate-legacy',
-  'knowledge-base:list',
-  'knowledge-base:create-folder',
-  'knowledge-base:rename-folder',
-  'knowledge-base:delete-folder',
-  'knowledge-base:delete-document',
-  'knowledge-base:upload-documents',
-  'knowledge-base:start-matching',
-  'knowledge-base:read-markdown',
-  'knowledge-base:read-items',
-  'knowledge-base:read-analysis',
-  'tasks:start-bid-section-extraction',
-  'tasks:start-bid-analysis',
-  'tasks:start-outline-generation',
-  'tasks:start-global-facts-generation',
-  'tasks:start-content-generation',
-  'tasks:pause-content-generation',
-  'tasks:start-rejection-items-extraction',
-  'tasks:start-rejection-check',
-  'tasks:start-duplicate-analysis',
-  'tasks:get-active',
-  'templates:list',
-  'templates:get',
-  'templates:create',
-  'templates:update',
-  'templates:delete',
-  'tender-radar:fetch-all',
-  'tender-radar:test-connection',
-  'tender-radar:get-status',
-  'tender-radar:get-sources',
-  'tender-radar:set-source-enabled',
-  'tender-radar:query',
-  'tender-radar:get-detail',
-  'tender-radar:mark-read',
-  'tender-radar:mark-all-read',
-  'tender-radar:list-keywords',
-  'tender-radar:add-keyword',
-  'tender-radar:remove-keyword',
-  'tender-radar:toggle-keyword',
-  'tender-radar:get-fetch-logs',
-  'image-library:list',
-  'image-library:categories',
-  'image-library:update',
-  'image-library:remove',
-  'image-library:import-files',
-  'ai-evaluation:pick-document',
-  'ai-evaluation:evaluate',
-  'ai-evaluation:default-criteria',
-  'tenant:login',
-  'tenant:logout',
-  'tenant:validate-session',
-  'tenant:has-admin',
-  'tenant:ensure-default-admin',
-  'tenant:reset-admin-password',
-  'tenant:check-entitlement',
-  'tenant:get-entitlement',
-  'tenant:grant-entitlement',
-  'tenant:revoke-entitlement',
-  'tenant:list-entitlements',
-  'tenant:get-brand',
-  'tenant:upsert-brand',
-  'tenant:get-default-brand',
-  'tenant:list-companies',
-  'tenant:get-company',
-  'tenant:create-company',
-  'tenant:update-company',
-  'tenant:delete-company',
-  'tenant:list-departments',
-  'tenant:create-department',
-  'tenant:delete-department',
-  'tenant:list-users',
-  'tenant:create-user',
-  'tenant:update-user',
-  'tenant:delete-user',
+  IPC_CHANNELS.TECHNICAL_PLAN_LOAD_STATE,
+  IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_TENDER_DOCUMENT,
+  IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_TENDER_ANNOUNCEMENT,
+  IPC_CHANNELS.TECHNICAL_PLAN_IMPORT_ORIGINAL_PLAN_DOCUMENT,
+  IPC_CHANNELS.TECHNICAL_PLAN_CHECK_BID_SECTIONS,
+  IPC_CHANNELS.TECHNICAL_PLAN_SELECT_BID_SECTION,
+  IPC_CHANNELS.TECHNICAL_PLAN_READ_TENDER_MARKDOWN,
+  IPC_CHANNELS.TECHNICAL_PLAN_READ_ORIGINAL_PLAN_MARKDOWN,
+  IPC_CHANNELS.TECHNICAL_PLAN_UPDATE_STEP,
+  IPC_CHANNELS.TECHNICAL_PLAN_SET_WORKFLOW_KIND,
+  IPC_CHANNELS.TECHNICAL_PLAN_SAVE_OUTLINE_CONFIG,
+  IPC_CHANNELS.TECHNICAL_PLAN_SAVE_OUTLINE,
+  IPC_CHANNELS.TECHNICAL_PLAN_SAVE_GLOBAL_FACTS,
+  IPC_CHANNELS.TECHNICAL_PLAN_SAVE_CONTENT_GENERATION_OPTIONS,
+  IPC_CHANNELS.TECHNICAL_PLAN_SAVE_CHAPTER_CONTENT,
+  IPC_CHANNELS.TECHNICAL_PLAN_CLEAR,
+  IPC_CHANNELS.DUPLICATE_CHECK_LOAD_STATE,
+  IPC_CHANNELS.DUPLICATE_CHECK_SAVE_FILES,
+  IPC_CHANNELS.DUPLICATE_CHECK_SAVE_UI_STATE,
+  IPC_CHANNELS.DUPLICATE_CHECK_UPDATE_STATE,
+  IPC_CHANNELS.DUPLICATE_CHECK_CLEAR,
+  IPC_CHANNELS.REJECTION_CHECK_LOAD_STATE,
+  IPC_CHANNELS.REJECTION_CHECK_IMPORT_DOCUMENT,
+  IPC_CHANNELS.REJECTION_CHECK_IMPORT_TENDER_FROM_TECHNICAL_PLAN,
+  IPC_CHANNELS.REJECTION_CHECK_REMOVE_DOCUMENT,
+  IPC_CHANNELS.REJECTION_CHECK_SAVE_UI_STATE,
+  IPC_CHANNELS.REJECTION_CHECK_UPDATE_STATE,
+  IPC_CHANNELS.REJECTION_CHECK_CLEAR,
+  IPC_CHANNELS.KNOWLEDGE_BASE_GET_MIGRATION_STATUS,
+  IPC_CHANNELS.KNOWLEDGE_BASE_MIGRATE_LEGACY,
+  IPC_CHANNELS.KNOWLEDGE_BASE_LIST,
+  IPC_CHANNELS.KNOWLEDGE_BASE_CREATE_FOLDER,
+  IPC_CHANNELS.KNOWLEDGE_BASE_RENAME_FOLDER,
+  IPC_CHANNELS.KNOWLEDGE_BASE_DELETE_FOLDER,
+  IPC_CHANNELS.KNOWLEDGE_BASE_DELETE_DOCUMENT,
+  IPC_CHANNELS.KNOWLEDGE_BASE_UPLOAD_DOCUMENTS,
+  IPC_CHANNELS.KNOWLEDGE_BASE_START_MATCHING,
+  IPC_CHANNELS.KNOWLEDGE_BASE_READ_MARKDOWN,
+  IPC_CHANNELS.KNOWLEDGE_BASE_READ_ITEMS,
+  IPC_CHANNELS.KNOWLEDGE_BASE_READ_ANALYSIS,
+  IPC_CHANNELS.TASKS_START_BID_SECTION_EXTRACTION,
+  IPC_CHANNELS.TASKS_START_BID_ANALYSIS,
+  IPC_CHANNELS.TASKS_START_OUTLINE_GENERATION,
+  IPC_CHANNELS.TASKS_START_GLOBAL_FACTS_GENERATION,
+  IPC_CHANNELS.TASKS_START_CONTENT_GENERATION,
+  IPC_CHANNELS.TASKS_PAUSE_CONTENT_GENERATION,
+  IPC_CHANNELS.TASKS_START_REJECTION_ITEMS_EXTRACTION,
+  IPC_CHANNELS.TASKS_START_REJECTION_CHECK,
+  IPC_CHANNELS.TASKS_START_DUPLICATE_ANALYSIS,
+  IPC_CHANNELS.TASKS_GET_ACTIVE,
+  IPC_CHANNELS.TEMPLATES_LIST,
+  IPC_CHANNELS.TEMPLATES_GET,
+  IPC_CHANNELS.TEMPLATES_CREATE,
+  IPC_CHANNELS.TEMPLATES_UPDATE,
+  IPC_CHANNELS.TEMPLATES_DELETE,
+  IPC_CHANNELS.TENDER_RADAR_FETCH_ALL,
+  IPC_CHANNELS.TENDER_RADAR_TEST_CONNECTION,
+  IPC_CHANNELS.TENDER_RADAR_GET_STATUS,
+  IPC_CHANNELS.TENDER_RADAR_GET_SOURCES,
+  IPC_CHANNELS.TENDER_RADAR_SET_SOURCE_ENABLED,
+  IPC_CHANNELS.TENDER_RADAR_QUERY,
+  IPC_CHANNELS.TENDER_RADAR_GET_DETAIL,
+  IPC_CHANNELS.TENDER_RADAR_MARK_READ,
+  IPC_CHANNELS.TENDER_RADAR_MARK_ALL_READ,
+  IPC_CHANNELS.TENDER_RADAR_LIST_KEYWORDS,
+  IPC_CHANNELS.TENDER_RADAR_ADD_KEYWORD,
+  IPC_CHANNELS.TENDER_RADAR_REMOVE_KEYWORD,
+  IPC_CHANNELS.TENDER_RADAR_TOGGLE_KEYWORD,
+  IPC_CHANNELS.TENDER_RADAR_GET_FETCH_LOGS,
+  IPC_CHANNELS.IMAGE_LIBRARY_LIST,
+  IPC_CHANNELS.IMAGE_LIBRARY_CATEGORIES,
+  IPC_CHANNELS.IMAGE_LIBRARY_UPDATE,
+  IPC_CHANNELS.IMAGE_LIBRARY_REMOVE,
+  IPC_CHANNELS.IMAGE_LIBRARY_IMPORT_FILES,
+  IPC_CHANNELS.AI_EVALUATION_PICK_DOCUMENT,
+  IPC_CHANNELS.AI_EVALUATION_EVALUATE,
+  IPC_CHANNELS.AI_EVALUATION_DEFAULT_CRITERIA,
+  IPC_CHANNELS.TENANT_LOGIN,
+  IPC_CHANNELS.TENANT_LOGOUT,
+  IPC_CHANNELS.TENANT_VALIDATE_SESSION,
+  IPC_CHANNELS.TENANT_HAS_ADMIN,
+  IPC_CHANNELS.TENANT_ENSURE_DEFAULT_ADMIN,
+  IPC_CHANNELS.TENANT_RESET_ADMIN_PASSWORD,
+  IPC_CHANNELS.TENANT_CHECK_ENTITLEMENT,
+  IPC_CHANNELS.TENANT_GET_ENTITLEMENT,
+  IPC_CHANNELS.TENANT_GRANT_ENTITLEMENT,
+  IPC_CHANNELS.TENANT_REVOKE_ENTITLEMENT,
+  IPC_CHANNELS.TENANT_LIST_ENTITLEMENTS,
+  IPC_CHANNELS.TENANT_GET_BRAND,
+  IPC_CHANNELS.TENANT_UPSERT_BRAND,
+  IPC_CHANNELS.TENANT_GET_DEFAULT_BRAND,
+  IPC_CHANNELS.TENANT_LIST_COMPANIES,
+  IPC_CHANNELS.TENANT_GET_COMPANY,
+  IPC_CHANNELS.TENANT_CREATE_COMPANY,
+  IPC_CHANNELS.TENANT_UPDATE_COMPANY,
+  IPC_CHANNELS.TENANT_DELETE_COMPANY,
+  IPC_CHANNELS.TENANT_LIST_DEPARTMENTS,
+  IPC_CHANNELS.TENANT_CREATE_DEPARTMENT,
+  IPC_CHANNELS.TENANT_DELETE_DEPARTMENT,
+  IPC_CHANNELS.TENANT_LIST_USERS,
+  IPC_CHANNELS.TENANT_CREATE_USER,
+  IPC_CHANNELS.TENANT_UPDATE_USER,
+  IPC_CHANNELS.TENANT_DELETE_USER,
 ];
 
 function clearWorkspaceDatabaseIpc() {
   workspaceDatabaseChannels.forEach((channel) => ipcMain.removeHandler(channel));
-  ipcMain.removeAllListeners('tasks:subscribe');
+  ipcMain.removeAllListeners(IPC_CHANNELS.TASKS_SUBSCRIBE);
 }
 
 function registerPendingWorkspaceDatabaseIpc(getStatus) {
@@ -192,7 +182,7 @@ function registerPendingWorkspaceDatabaseIpc(getStatus) {
     throw new Error(message);
   };
   workspaceDatabaseChannels.forEach((channel) => ipcMain.handle(channel, throwPending));
-  ipcMain.on('tasks:subscribe', () => {});
+  ipcMain.on(IPC_CHANNELS.TASKS_SUBSCRIBE, () => {});
 }
 
 function registerUnavailableWorkspaceDatabaseIpc(error) {
@@ -204,7 +194,7 @@ function registerUnavailableWorkspaceDatabaseIpc(error) {
   console.error('[ipc] 工作区数据库初始化失败', error);
   clearWorkspaceDatabaseIpc();
   workspaceDatabaseChannels.forEach((channel) => ipcMain.handle(channel, throwUnavailable));
-  ipcMain.on('tasks:subscribe', () => {});
+  ipcMain.on(IPC_CHANNELS.TASKS_SUBSCRIBE, () => {});
 }
 
 function registerWorkspaceDatabaseStatusIpc({ mainWindow }) {
@@ -223,11 +213,11 @@ function registerWorkspaceDatabaseStatusIpc({ mainWindow }) {
       updatedAt: new Date().toISOString(),
     };
     if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-      mainWindow.webContents.send('workspace-database:status', status);
+      mainWindow.webContents.send(IPC_CHANNELS.WORKSPACE_DATABASE_STATUS, status);
     }
   };
 
-  ipcMain.handle('workspace-database:get-status', () => status);
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_DATABASE_GET_STATUS, () => status);
 
   return {
     getStatus: () => status,
@@ -407,10 +397,10 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
     openDeveloperTokenStatsWindowOnStartup();
   }
 
-  ipcMain.handle('app:get-version', () => app.getVersion());
-  ipcMain.handle('required-online-services:get-status', () => getRequiredOnlineServiceStatus());
+  ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
+  ipcMain.handle(IPC_CHANNELS.REQUIRED_ONLINE_SERVICES_GET_STATUS, () => getRequiredOnlineServiceStatus());
 
-  ipcMain.handle('app:get-gpu-hardware-acceleration-status', () => {
+  ipcMain.handle(IPC_CHANNELS.APP_GET_GPU_HARDWARE_ACCELERATION_STATUS, () => {
     const config = configStore.load();
     return {
       configured: Boolean(config.gpu_hardware_acceleration_configured),
@@ -421,9 +411,9 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
     };
   });
 
-  ipcMain.handle('app:save-gpu-hardware-acceleration-preference', (_event, enabled) => saveGpuHardwareAccelerationPreference(enabled));
+  ipcMain.handle(IPC_CHANNELS.APP_SAVE_GPU_HARDWARE_ACCELERATION_PREFERENCE, (_event, enabled) => saveGpuHardwareAccelerationPreference(enabled));
 
-  ipcMain.handle('app:start-gpu-hardware-acceleration-trial', async () => {
+  ipcMain.handle(IPC_CHANNELS.APP_START_GPU_HARDWARE_ACCELERATION_TRIAL, async () => {
     if (gpuTrialRelaunchStarted) {
       return { success: true };
     }
@@ -436,7 +426,7 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
     return { success: true };
   });
 
-  ipcMain.handle('app:relaunch-with-gpu-hardware-acceleration-disabled', async () => {
+  ipcMain.handle(IPC_CHANNELS.APP_RELAUNCH_WITH_GPU_HARDWARE_ACCELERATION_DISABLED, async () => {
     saveGpuHardwareAccelerationPreference(false);
     if (gpuTrialRelaunchStarted) {
       return { success: true };
@@ -450,60 +440,57 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
     return { success: true };
   });
 
-  ipcMain.handle('app:open-external', async (_event, url) => {
-    const externalUrl = normalizeExternalUrl(url);
-    if (!externalUrl) {
-      return { success: false, message: '不支持的外部链接' };
-    }
-    try {
-      await shell.openExternal(externalUrl);
-      return { success: true };
-    } catch (error) {
-      const preview = externalUrl.length > 300 ? `${externalUrl.slice(0, 300)}...` : externalUrl;
+  ipcMain.handle(IPC_CHANNELS.APP_OPEN_EXTERNAL, validateArgsAsResult([assertSafeUrl], async (_event, externalUrl) => {
+    await shell.openExternal(externalUrl);
+    return { success: true };
+  }, {
+    failureMessage: '外部链接打开失败',
+    onError: (error, args) => {
+      const rawUrl = String(args[0] || '');
+      const preview = rawUrl.length > 300 ? `${rawUrl.slice(0, 300)}...` : rawUrl;
       console.warn('[app] 打开外部链接失败', { url: preview, message: error.message || String(error) });
-      return { success: false, message: '外部链接打开失败' };
-    }
-  });
+    },
+  }));
 
-  ipcMain.handle('app:get-latest-version', () => getLatestVersion({ configStore }));
-  ipcMain.handle('app:get-update-download-url', () => getUpdateDownloadUrl({ configStore }));
-  ipcMain.handle('app:quit-and-install', async () => {
+  ipcMain.handle(IPC_CHANNELS.APP_GET_LATEST_VERSION, () => getLatestVersion({ configStore }));
+  ipcMain.handle(IPC_CHANNELS.APP_GET_UPDATE_DOWNLOAD_URL, () => getUpdateDownloadUrl({ configStore }));
+  ipcMain.handle(IPC_CHANNELS.APP_QUIT_AND_INSTALL, async () => {
     await closeServicesBeforeExit();
     return quitAndInstall({ app });
   });
 
-  ipcMain.handle('app:check-update', (event) => {
+  ipcMain.handle(IPC_CHANNELS.APP_CHECK_UPDATE, (event) => {
     const webContents = event.sender;
     return checkAndDownloadUpdate({
       app,
       mainWindow,
       configStore,
       onProgress: (percent) => {
-        sendToWebContents(webContents, 'app:update-progress', { percent });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_PROGRESS, { percent });
       },
       onDownloaded: (version) => {
-        sendToWebContents(webContents, 'app:update-downloaded', { version });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_DOWNLOADED, { version });
       },
       onError: (message) => {
-        sendToWebContents(webContents, 'app:update-error', { message });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_ERROR, { message });
       },
     });
   });
 
-  ipcMain.handle('app:start-update', (event) => {
+  ipcMain.handle(IPC_CHANNELS.APP_START_UPDATE, (event) => {
     const webContents = event.sender;
     return triggerUpdateDownload({
       app,
       mainWindow,
       configStore,
       onProgress: (percent) => {
-        sendToWebContents(webContents, 'app:update-progress', { percent });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_PROGRESS, { percent });
       },
       onDownloaded: (version) => {
-        sendToWebContents(webContents, 'app:update-downloaded', { version });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_DOWNLOADED, { version });
       },
       onError: (message) => {
-        sendToWebContents(webContents, 'app:update-error', { message });
+        sendToWebContents(webContents, IPC_CHANNELS.APP_UPDATE_ERROR, { message });
       },
     });
   });

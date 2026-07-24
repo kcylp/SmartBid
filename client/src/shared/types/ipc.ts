@@ -12,9 +12,44 @@ import type { ExportFormatConfig, ExportTemplateRecord } from './exportFormat';
 import type { OutlineData, OutlineExpansionMode } from './outline';
 import type { TenderAnnouncement, TenderAnnouncementTransferPayload, TenderRadarConnectionResult, TenderRadarFetchLog, TenderRadarFetchResult, TenderRadarKeyword, TenderRadarMutationResult, TenderRadarQueryFilters, TenderRadarQueryResult, TenderRadarSource, TenderRadarStatus, TenderRadarStatusEvent } from '../../features/bid-opportunity/types';
 
+export type BackgroundTaskType =
+  | 'bid-section-extraction'
+  | 'bid-analysis'
+  | 'outline-generation'
+  | 'global-facts-generation'
+  | 'content-generation'
+  | 'rejection-items-extraction'
+  | 'rejection-check-run'
+  | 'duplicate-analysis';
+
+export type BackgroundTaskStatus = 'running' | 'pausing' | 'paused' | 'success' | 'error';
+
+export interface BackgroundTaskBase<TType extends BackgroundTaskType> {
+  task_id: string;
+  type: TType;
+  group: 'technical-plan' | 'rejection-check' | 'duplicate-check';
+  step: number;
+  lock_policy: 'none' | 'group-exclusive' | 'scope-exclusive';
+  scope_id?: string;
+  project_id?: string;
+  payload_signature?: string;
+  status: BackgroundTaskStatus;
+  progress: number;
+  logs: string[];
+  started_at: string;
+  updated_at: string;
+  message?: string;
+  phase?: string;
+  error?: string;
+}
+
+export type BackgroundTask = {
+  [TType in BackgroundTaskType]: BackgroundTaskBase<TType>;
+}[BackgroundTaskType];
+
 export interface TaskEvent<TState = unknown, TRejectionCheckState = unknown, TDuplicateCheckState = unknown> {
   project_id?: string;
-  task: unknown;
+  task: BackgroundTask;
   technicalPlan?: TState;
   technicalPlanPatch?: Partial<TechnicalPlanState>;
   bidItem?: BidAnalysisTaskState;
@@ -646,16 +681,16 @@ export interface CitichicBridge {
     delete: (templateId: string) => Promise<{ success: boolean; message: string }>;
   };
   tasks: {
-    startBidSectionExtraction: (payload?: unknown) => Promise<unknown>;
-    startBidAnalysis: (payload: unknown) => Promise<unknown>;
-    startOutlineGeneration: (payload: unknown) => Promise<unknown>;
-    startGlobalFactsGeneration: (payload: unknown) => Promise<unknown>;
-    startContentGeneration: (payload: unknown) => Promise<unknown>;
-    pauseContentGeneration: () => Promise<unknown>;
-    startRejectionItemsExtraction: (payload: unknown) => Promise<unknown>;
-    startRejectionCheck: (payload: unknown) => Promise<unknown>;
-    startDuplicateAnalysis: (payload: unknown) => Promise<unknown>;
-    getActiveTasks: () => Promise<unknown[]>;
+    startBidSectionExtraction: (payload?: unknown) => Promise<BackgroundTask>;
+    startBidAnalysis: (payload: unknown) => Promise<BackgroundTask>;
+    startOutlineGeneration: (payload: unknown) => Promise<BackgroundTask>;
+    startGlobalFactsGeneration: (payload: unknown) => Promise<BackgroundTask>;
+    startContentGeneration: (payload: unknown) => Promise<BackgroundTask>;
+    pauseContentGeneration: () => Promise<BackgroundTask>;
+    startRejectionItemsExtraction: (payload: unknown) => Promise<BackgroundTask>;
+    startRejectionCheck: (payload: unknown) => Promise<BackgroundTask>;
+    startDuplicateAnalysis: (payload: unknown) => Promise<BackgroundTask>;
+    getActiveTasks: () => Promise<BackgroundTask[]>;
     onTaskEvent: <TState = unknown, TRejectionCheckState = unknown, TDuplicateCheckState = unknown>(callback: (event: TaskEvent<TState, TRejectionCheckState, TDuplicateCheckState>) => void) => () => void;
   };
   export: {

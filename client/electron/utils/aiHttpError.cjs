@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const {
   isRetryableHttpStatus,
   markAiRequestError,
@@ -107,7 +108,7 @@ function emitAiHttpErrorToWindows(errorOrPayload, overrides = {}) {
 
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
-      window.webContents.send('ai:http-error', eventPayload);
+      window.webContents.send(IPC_CHANNELS.AI_HTTP_ERROR, eventPayload);
     }
   }
   return true;

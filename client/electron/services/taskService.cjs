@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const crypto = require('node:crypto');
 const { runBidSectionExtractionTask } = require('./bidSectionExtractionTask.cjs');
 const { runBidAnalysisTask } = require('./bidAnalysisTask.cjs');
@@ -239,7 +240,7 @@ function createTaskService({ aiService, agentService, technicalPlanStore, reject
     const event = { project_id: task?.project_id, task, ...snapshot };
     for (const webContents of subscribers) {
       if (!webContents.isDestroyed()) {
-        webContents.send('tasks:event', event);
+        webContents.send(IPC_CHANNELS.TASKS_EVENT, event);
       }
     }
   }
@@ -397,7 +398,7 @@ function createTaskService({ aiService, agentService, technicalPlanStore, reject
     subscribers.add(webContents);
     for (const task of activeTasks.values()) {
       if (!webContents.isDestroyed()) {
-        webContents.send('tasks:event', { project_id: task?.project_id, task, ...getSnapshotForTask(task) });
+        webContents.send(IPC_CHANNELS.TASKS_EVENT, { project_id: task?.project_id, task, ...getSnapshotForTask(task) });
       }
     }
     webContents.once('destroyed', () => subscribers.delete(webContents));

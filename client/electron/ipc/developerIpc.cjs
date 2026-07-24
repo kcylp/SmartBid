@@ -1,3 +1,4 @@
+const IPC_CHANNELS = require('../../shared/ipc-channels.json');
 const { BrowserWindow, ipcMain } = require('electron');
 
 function requireDeveloperMode(configStore) {
@@ -9,7 +10,7 @@ function requireDeveloperMode(configStore) {
 function broadcastTextTokenStats(stats) {
   BrowserWindow.getAllWindows().forEach((window) => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('developer-token-stats:changed', stats);
+      window.webContents.send(IPC_CHANNELS.DEVELOPER_TOKEN_STATS_CHANGED, stats);
     }
   });
 }
@@ -19,22 +20,22 @@ function registerDeveloperIpc({ configStore, aiService, openDeveloperTokenStatsW
     broadcastTextTokenStats(stats);
   });
 
-  ipcMain.handle('developer-token-stats:open-window', () => {
+  ipcMain.handle(IPC_CHANNELS.DEVELOPER_TOKEN_STATS_OPEN_WINDOW, () => {
     requireDeveloperMode(configStore);
     return openDeveloperTokenStatsWindow();
   });
 
-  ipcMain.handle('developer-token-stats:get', () => {
+  ipcMain.handle(IPC_CHANNELS.DEVELOPER_TOKEN_STATS_GET, () => {
     requireDeveloperMode(configStore);
     return aiService.getTextTokenStats();
   });
 
-  ipcMain.handle('developer-token-stats:reset', () => {
+  ipcMain.handle(IPC_CHANNELS.DEVELOPER_TOKEN_STATS_RESET, () => {
     requireDeveloperMode(configStore);
     return aiService.resetTextTokenStats();
   });
 
-  ipcMain.handle('developer-expansion-replace-test:run', (_event, payload) => {
+  ipcMain.handle(IPC_CHANNELS.DEVELOPER_EXPANSION_REPLACE_TEST_RUN, (_event, payload) => {
     requireDeveloperMode(configStore);
     return developerExpansionReplaceTestService.run(payload);
   });
