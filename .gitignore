@@ -42,7 +42,6 @@ client/tmp_outline_diff.patch
 analytics/
 .github/ISSUE_TEMPLATE/
 .github/scripts/
-AGENTS.md
 
 # OpenCode binary 由本地脚本或 GitHub Actions 下载生成，只保留版本文件
 client/.tmp-opencode-download/
@@ -292,3 +291,6 @@ tools/对比结果/
 donotsync/
 testfiles/
 doc/
+
+# npm is the canonical client package manager
+client/pnpm-lock.yaml
