@@ -47,6 +47,7 @@ test('trims cover values and does not enable preflight override by default', () 
   const payload = buildTechnicalWordExportPayload({
     requestId: 'export-2',
     projectId: ' project-18 ',
+    companyId: ' tenant-acme ',
     projectName: ' 当前项目 ',
     documentTitle: ' 技术方案 ',
     tenderNumber: ' ',
@@ -60,6 +61,7 @@ test('trims cover values and does not enable preflight override by default', () 
   });
 
   assert.equal(payload.project_id, 'project-18');
+  assert.equal(payload.company_id, 'tenant-acme');
   assert.equal(payload.project_name, '当前项目');
   assert.equal(payload.cover.tender_number, '');
   assert.equal(payload.cover.confidentiality, '');

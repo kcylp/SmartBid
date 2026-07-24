@@ -49,6 +49,7 @@ test('export callers carry the authenticated company identity into Word generati
   assert.match(technicalPage, /companyId:\s*session\.companyId/);
   assert.match(technicalPage, /bidder:\s*brandDisplay\.fullName/);
   assert.match(technicalPage, /bidderWasEditedRef/);
-  assert.match(technical, /company_id:\s*input\.companyId/);
+  assert.match(technical, /const companyId = input\.companyId\?\.trim\(\)/);
+  assert.match(technical, /company_id:\s*companyId/);
   assert.match(formatPreview, /company_id:\s*session\.companyId/);
 });

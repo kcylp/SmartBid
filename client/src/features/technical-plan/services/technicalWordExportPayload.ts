@@ -28,10 +28,11 @@ export interface TechnicalWordExportInput {
 export function buildTechnicalWordExportPayload(input: TechnicalWordExportInput) {
   const projectName = input.projectName.trim();
   const documentTitle = input.documentTitle.trim();
+  const companyId = input.companyId?.trim();
 
   return {
     requestId: input.requestId,
-    company_id: input.companyId,
+    ...(companyId ? { company_id: companyId } : {}),
     project_id: input.projectId.trim(),
     document_kind: 'technical' as const,
     project_name: projectName,
