@@ -1,0 +1,171 @@
+﻿# v2.0.0 Commercialization Progress
+
+Updated: 2026-07-24
+Branch: `codex/v2-m0-foundation`
+Baseline: `v1.0.2` / `9e41556` / schema 21
+
+## M0 Foundation Repairs
+
+Planned order: H1 -> B1 -> D1 -> C1 -> E1 -> M0 gate report.
+
+### H1 Engineering Governance
+
+Status: `[COMPLETE]`
+
+Task restatement:
+- Repair repository guidance so every developer has one valid entry point into the client architecture and v2 specification.
+- Add the missing `client/开发说明.md`, repair AGENTS references, resolve the stale toolbar reference, annotate historical repository names, and make npm/package-lock the single install path.
+- Acceptance: documentation references resolve, repository identity is unambiguous, lockfile policy is deterministic, `npm ci` succeeds, and existing tests/build remain green.
+
+Impact surface:
+- Repository guidance: `AGENTS.md`, new `client/开发说明.md`, v2 document index.
+- Navigation guidance: `toolbarConfig.tsx` reference coordinated with EXEC-D.
+- Historical records: `findings.md`, `task_plan.md` annotations only; historical content is not rewritten.
+- Dependency governance: `.gitignore`, lockfiles, `client/package.json`, `node_modules` reinstall state.
+
+Existing precedent to preserve:
+- Client commands run from `client/` using npm.
+- Renderer -> preload -> IPC -> service boundaries remain unchanged.
+- Release workflow uses Node 22 and `npm ci`.
+
+Predicted failure modes:
+- Removing the wrong lockfile or changing dependency versions unintentionally.
+- Treating historical audit text as current product identity.
+- Adding a toolbar file that creates a second navigation source of truth.
+- Claiming Electron/native tests are repaired without a clean `npm ci` and rerun evidence.
+
+Verification strategy:
+- RED/baseline checks first: missing development guide, stale references, competing lockfiles, current test state.
+- GREEN checks after edits: path/reference checks, clean `npm ci`, relevant Node tests, TypeScript/Vite build, and changed-file syntax checks.
+
+H1 GREEN evidence (2026-07-24):
+- Added tracked `AGENTS.md`, `client/开发说明.md`, and `HISTORICAL_NOTES.md`; removed the stale toolbar source and corrected Renderer paths/boundary validation guidance.
+- Canonical package manager: npm + `package-lock.json`; removed and ignored `client/pnpm-lock.yaml`.
+- Password reset timestamp test now injects a fixed clock; RED observed against the old implementation, then GREEN: 4/4.
+- Clean `npm ci` completed.
+- Node native state: Node v24.14.0 / ABI 137 after `npm run rebuild:node`; `npm run test:node` passed 108/108.
+- Electron native state: Electron 41.10.2 / embedded Node 24.18.0 / ABI 145 after forced `electron-rebuild -f -w better-sqlite3`; native smoke passed.
+- `npm run build` passed; only the existing Vite chunk-size warning remains.
+
+### B1 Database Migration Foundation
+
+Status: `[COMPLETE]`
+
+Task restatement:
+- Preserve the hardened BrowserWindow boundary and document why Electron sandbox cannot be enabled with the approved CommonJS preload/channel source design.
+- Convert pending schema migrations from per-step commits to one atomic batch: begin, run all DDL, validate, update version inside the same transaction, commit; any failure rolls back every DDL/data change and leaves `user_version` unchanged.
+
+Predicted failure modes:
+- A later migration fails after earlier migrations committed, leaving a partially upgraded database.
+- Schema health repair runs outside the migration transaction and survives rollback.
+- `user_version` advances before post-migration validation succeeds.
+
+Verification strategy:
+- Add a real in-memory SQLite fault-injection test that creates artifacts in an early migration and throws later; assert artifacts are absent and `user_version` remains at the starting value.
+- Add a success-path batch test; run relevant database/project-isolation tests under Node ABI 137.
+- Run syntax checks for `main.cjs` and `sqliteDatabase.cjs`.
+
+
+B1 GREEN evidence (2026-07-24):
+- Added `runMigrationBatch`: all pending DDL, schema-health repairs, validation, and `user_version` changes execute in one better-sqlite3 transaction.
+- Fault-injection regression proved a v3 failure removes v2/v3 artifacts, restores modified data, and keeps `user_version = 1`.
+- Success-path regression proved all migrations commit and target validation completes; 2/2 new migration tests passed.
+- Existing technical-plan migration/isolation tests passed 2/2 under Node v24.14.0 / ABI 137.
+- `node --check electron/main.cjs` and `node --check electron/services/sqliteDatabase.cjs` passed.
+- BrowserWindow boundary confirmed; sandbox exception recorded in `docs/v2-commercial/notes/sandbox.md` because the approved unbundled CommonJS preload must load the local channel JSON.
+
+### D1 Frontend Global Resilience
+
+Status: `[COMPLETE]`
+
+Task restatement:
+- Add a recoverable route-level ErrorBoundary; make every visible developer route resolve or remove it; remove duplicate template routing and fake update-channel control.
+- Ensure token-stats uses the same provider tree, persist sidebar collapse, and read the runtime version dynamically.
+
+Verification strategy:
+- Establish static/behavior tests for route coverage, boundary fallback/reset, update-channel UI removal, sidebar persistence, and dynamic version bridge use before production edits.
+- Run TypeScript/Vite build and targeted source contract tests.
+
+D1 GREEN evidence (2026-07-24):
+- Added a recoverable route-level ErrorBoundary with retry and return-to-bid-writing actions; unknown routes now show a real not-found state.
+- Removed three unimplemented developer routes, the duplicate export-format route/type/icon, and the unused DeveloperDemoPage.
+- Moved the token-stats window under AppProviders, persisted sidebar collapse under `citichic.sidebar.collapsed`, and kept runtime version loading through `window.citichic.getVersion()`.
+- Replaced the fake update-channel selector with a fixed GitHub Release channel label.
+- `node --test scripts/frontend-m0-contracts.test.cjs` passed 5/5; `npm run build` passed with only the existing Vite chunk-size warning.
+
+### C1 IPC Type Foundation
+
+Status: `[COMPLETE]`
+
+Task restatement:
+- Replace `TaskEvent.task: unknown` with a discriminated BackgroundTask union covering all eight real task kinds.
+- Make `shared/ipc-channels.json` the single channel catalog consumed by preload/Main and exposed to Renderer through a typed wrapper.
+- Add boundary validation for untrusted URL, absolute path, Word outline byte size, and document-kind enum inputs.
+
+Predicted failure modes:
+- Preload exposes a channel that Main does not register, or Main retains hard-coded channel strings.
+- Validation helpers exist but are not wired into the actual IPC entry points.
+- Task type tightening breaks existing Renderer consumers.
+
+Verification strategy:
+- RED tests for missing channel catalog, validation module, real boundary wiring, and BackgroundTask typing.
+- Exact three-way channel tests for Renderer invoke/Main handle, Renderer send/Main on, and Renderer on/Main event emission.
+- CommonJS syntax checks and TypeScript/Vite build.
+
+C1 GREEN evidence (2026-07-24):
+- Added `client/shared/ipc-channels.json` with 176 unique channels and `src/shared/ipc/channels.ts` typed access.
+- Main/preload now reference the JSON catalog; no catalog channel remains hard-coded in those layers.
+- `scripts/ipc-channel-consistency.test.cjs` proves exact JSON/preload/Main catalog parity and exact registration parity for all three IPC directions.
+- `app:open-external`, `export:word`, and `export:open-file` are wired through the shared boundary validators; Word outline input is capped at 100 MiB and document kind is restricted to technical/business.
+- `TaskEvent.task` and task bridge return values now use the eight-kind BackgroundTask discriminated union.
+- C1 focused suite passed 8/8; all 28 modified CommonJS production files passed `node --check`.
+- `npm run build` passed after C1 with only the existing Vite chunk-size warning.
+
+### E1 Business Bid Word Chapter Structure
+
+Status: `[COMPLETE]`
+
+Task restatement:
+- Convert the business-draft Markdown into a real nested outline before calling the existing Word export service.
+- Fall back to Chinese section numbering when Markdown headings are absent; preserve a single chapter and show `建议为草稿添加章节标题` when no reliable structure exists.
+- Preserve parent-section body text when a section also owns child sections, including chapter-frame templates.
+
+Predicted failure modes:
+- A parser exists but the workbench continues sending the former one-chapter payload.
+- Markdown-looking text inside fenced code blocks becomes a false chapter.
+- Parent body text disappears because the export recursion renders content only for leaf nodes.
+- A custom chapter-frame template follows a separate path and still loses parent content.
+
+Verification strategy:
+- RED parser/component tests before creating the parser; RED OOXML regression against the existing export engine.
+- Inspect generated `word/document.xml` for Heading1/Heading2, TOC field, parent text, child text, and chapter-frame table content.
+- Run `node --check electron/services/exportService.cjs`, the focused E1 tests, and the Renderer production build.
+
+E1 GREEN evidence (2026-07-24):
+- Added `buildBusinessDraftOutline` with Markdown H1-H6 parsing, fenced-code protection, stable hierarchical IDs, Chinese numbering fallback, and the required single-chapter warning.
+- `DocumentWritingWorkbench` now sends `outlineResult.outline` to `exportWord` and surfaces the non-blocking structure warning.
+- The existing `exportService.cjs` now renders a node's own content before recursing into children in both normal and chapter-frame paths; no export engine rewrite was introduced.
+- Focused E1 suite passed 7/7; generated OOXML contains real Heading1/Heading2 styles, a TOC field, and all parent/child body content.
+- `node --check electron/services/exportService.cjs` passed.
+- `npm run build` passed with only the existing Vite chunk-size warning.
+
+### M0 Claude Review Repairs
+
+Status: `[PASS - CLAUDE REVALIDATED 5/5]`
+
+Review disposition:
+- Claude Code marked M0 as conditional pass and required five repairs before M1.
+- This repair cycle remains inside M0. No M1 work, release installer, push, tag, or version change was performed.
+
+Repair evidence (2026-07-24):
+- Packaging now includes `shared/**/*`; `npm run test:packaged` rebuilt `release/win-unpacked`, opened the real ASAR, found `shared/ipc-channels.json`, verified 176 unique channels, and exited successfully.
+- The strict-mode directive is back in the directive prologue for tender radar files; the repair contract scans every production CommonJS file for the same placement defect.
+- `app:open-external` now returns one object-shaped failure contract for both URL validation and `shell.openExternal` failures.
+- Added a nested technical-outline OOXML regression covering empty parent bodies, Heading1/Heading2 levels, preserved manual numbering, and child content.
+- Added fixed-clock `validateSession` tests at expiry -1 ms and +1 ms; `@electron/rebuild@4.2.0` is a direct devDependency.
+- Focused repair tests passed 24/24; full Node tests passed 137/137 on Node 24.14.0 / ABI 137; production CommonJS syntax passed 102/102.
+- Final `npm run test:electron` passed on Electron 41.10.2 / Node 24.18.0 / ABI 145, leaving native modules in Electron ABI state.
+- Dependency audit note: the configured npmmirror endpoint returns 404 `[NOT_IMPLEMENTED]`; the official npm endpoint returned 0 vulnerabilities earlier in this M0 repair cycle, while final retries were unavailable due Cloudflare 522/socket hang up. Re-run audit before any release.
+
+Stop line:
+- Claude Code revalidated all five repairs and formally approved M0. M1 may start on `codex/v2-m1-whitelabel`; task-scoped commits are mandatory from this point.
