@@ -182,7 +182,7 @@ Task-scoped commit rule:
 
 Work checklist:
 - [x] A1 SmartBid build/package identity; keep publish target `kcylp/CITICHIC-Bid-Client`.
-- [ ] A2 neutral `brandService` defaults and product-identity tests.
+- [x] A2 neutral `brandService` defaults and product-identity tests.
 - [ ] A3 runtime brand display and `window.smartbid = window.citichic` compatibility alias.
 - [ ] A4 brand wizard/settings plus `brand:get`, `brand:update`, `brand:reset` four-layer IPC closure.
 - [ ] A5 inverse branding verifier with line-number diagnostics and LICENSE/NOTICE packaging checks.
@@ -225,3 +225,13 @@ Evidence (2026-07-24):
 - Package and build attestation now agree on `smartbid-client`, `com.smartbid.workbench`, and `SmartBid`.
 - New `SMARTBID_*` build/signing variables take precedence while legacy `CITICHIC_*` variables remain compatible.
 - GitHub publish target remains `kcylp/CITICHIC-Bid-Client` by explicit product decision.
+
+### A2 Neutral Brand Defaults
+
+Status: `[COMPLETE]`
+
+Evidence (2026-07-24):
+- RED: 2/2 tests exposed the former company name, company red, and department footer in factory defaults.
+- GREEN: 2/2 brand-service tests and 4/4 product-identity tests passed; CommonJS syntax passed.
+- Factory defaults are now SmartBid Workbench / smartbid / 智能投标工作台 with `#1f2937` and the AGPL footer.
+- Existing persisted tenant rows remain untouched; only missing/default/reset values use the neutral identity.

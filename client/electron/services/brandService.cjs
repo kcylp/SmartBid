@@ -3,14 +3,14 @@ function nowIso() {
 }
 
 const DEFAULT_BRAND = {
-  full_name: '中信重工开诚智能装备有限公司',
-  short_name: '中信重工',
-  product_name: '中信重工开诚智能投标专用',
-  primary_color: '#c8102e',
-  secondary_color: '#1f2937',
+  full_name: 'SmartBid Workbench',
+  short_name: 'smartbid',
+  product_name: '智能投标工作台',
+  primary_color: '#1f2937',
+  secondary_color: '#475569',
   accent_color: '#2563eb',
   logo_path: '',
-  footer_text: 'Copyright © 2026 中信重工开诚智能装备有限公司 自动化技术部 · 基于 AGPL-3.0 协议',
+  footer_text: 'Powered by SmartBid Workbench · 基于 AGPL-3.0 协议',
   modules: {},
 };
 
