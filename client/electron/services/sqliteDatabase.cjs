@@ -3,7 +3,7 @@ const path = require('node:path');
 const Database = require('better-sqlite3');
 const { getWorkspaceDatabasePath } = require('../utils/paths.cjs');
 
-const schemaVersion = 21;
+const schemaVersion = 22;
 
 function createTechnicalPlanProjectSchema(db) {
   db.exec(`
@@ -37,6 +37,8 @@ function createTechnicalPlanProjectSchema(db) {
       pending_tender_created_at TEXT,
       bid_analysis_mode TEXT NOT NULL DEFAULT 'key',
       bid_analysis_selected_task_ids_json TEXT,
+      bid_analysis_skipped INTEGER NOT NULL DEFAULT 0,
+      bid_analysis_skipped_at TEXT,
       bid_section_mode TEXT NOT NULL DEFAULT 'single',
       bid_sections_json TEXT,
       bid_section_extraction_status TEXT NOT NULL DEFAULT 'idle',
@@ -328,6 +330,11 @@ function addTechnicalPlanBidSectionOptimization(db) {
 
 function addTechnicalPlanOriginalPlanUsage(db) {
   addColumnIfMissing(db, 'technical_plan_meta', 'original_plan_usage', "TEXT NOT NULL DEFAULT 'unknown'");
+}
+
+function addTechnicalPlanBidAnalysisSkipped(db) {
+  addColumnIfMissing(db, 'technical_plan_meta', 'bid_analysis_skipped', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'technical_plan_meta', 'bid_analysis_skipped_at', 'TEXT');
 }
 
 function addTechnicalPlanTenderFiles(db) {
@@ -1317,6 +1324,14 @@ const schemaHealthColumnGroups = [
       original_plan_usage: "TEXT NOT NULL DEFAULT 'unknown'",
     },
   },
+  {
+    version: 22,
+    table: 'technical_plan_meta',
+    columns: {
+      bid_analysis_skipped: 'INTEGER NOT NULL DEFAULT 0',
+      bid_analysis_skipped_at: 'TEXT',
+    },
+  },
 ];
 
 function quoteIdentifier(value) {
@@ -1489,6 +1504,11 @@ const migrations = [
     version: 21,
     description: '技术方案数据按投标项目隔离',
     up: migrateTechnicalPlanProjectIsolation,
+  },
+  {
+    version: 22,
+    description: '技术方案新增跳过招标文件解析状态',
+    up: addTechnicalPlanBidAnalysisSkipped,
   },
 ];
 

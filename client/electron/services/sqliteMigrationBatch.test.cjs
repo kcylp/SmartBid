@@ -111,7 +111,7 @@ test('runMigrationBatch can retry the same pending migrations after a rolled-bac
   db.close();
 });
 
-test('createSqliteDatabase migrates a real on-disk schema from version 0 through version 21', () => {
+test('createSqliteDatabase migrates a real on-disk schema from version 0 through the current version', () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-schema-zero-'));
   const databasePath = path.join(userDataDir, 'workspace', 'citichic.sqlite');
   fs.mkdirSync(path.dirname(databasePath), { recursive: true });
@@ -157,10 +157,58 @@ test('createSqliteDatabase migrates a real on-disk schema from version 0 through
       'tender_files_json',
       'content_illustration_plan_json',
       'original_plan_usage',
+      'bid_analysis_skipped',
+      'bid_analysis_skipped_at',
     ]) {
       assert.ok(technicalPlanColumns.has(columnName), `missing migrated technical_plan_meta column: ${columnName}`);
     }
     assert.ok(!sqlite.db.prepare('PRAGMA table_info(technical_plan_content_plans)').all().some((row) => row.name === 'illustration_type'));
+  } finally {
+    sqlite.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('createSqliteDatabase upgrades schema 21 technical plan rows with skip defaults', () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-schema-21-'));
+  const databasePath = path.join(userDataDir, 'workspace', 'citichic.sqlite');
+  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  const legacyDatabase = new Database(databasePath);
+  const timestamp = new Date().toISOString();
+  legacyDatabase.exec(`
+    CREATE TABLE technical_plan_meta (
+      project_id TEXT PRIMARY KEY,
+      id INTEGER NOT NULL DEFAULT 1 CHECK (id = 1),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    PRAGMA user_version = 21;
+  `);
+  legacyDatabase.prepare(`
+    INSERT INTO technical_plan_meta (project_id, id, created_at, updated_at)
+    VALUES ('legacy-project', 1, ?, ?)
+  `).run(timestamp, timestamp);
+  legacyDatabase.close();
+
+  const app = {
+    getPath(name) {
+      assert.equal(name, 'userData');
+      return userDataDir;
+    },
+    once() {},
+  };
+  const sqlite = createSqliteDatabase(app);
+  try {
+    assert.equal(sqlite.db.pragma('user_version', { simple: true }), 22);
+    const row = sqlite.db.prepare(`
+      SELECT bid_analysis_skipped, bid_analysis_skipped_at
+      FROM technical_plan_meta
+      WHERE project_id = 'legacy-project'
+    `).get();
+    assert.deepEqual(row, {
+      bid_analysis_skipped: 0,
+      bid_analysis_skipped_at: null,
+    });
   } finally {
     sqlite.close();
     fs.rmSync(userDataDir, { recursive: true, force: true });

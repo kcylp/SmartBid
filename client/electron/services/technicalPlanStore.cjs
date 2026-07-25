@@ -27,6 +27,8 @@ const initialState = {
   techRequirements: '',
   bidAnalysisMode: 'key',
   bidAnalysisSelectedTaskIds: [],
+  bidAnalysisSkipped: false,
+  bidAnalysisSkippedAt: null,
   bidAnalysisTasks: {},
   bidAnalysisProgress: 0,
   bidSectionMode: 'single',
@@ -1416,6 +1418,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     if (hasOwn(partial, 'step') && isValidStep(partial.step)) metaUpdates.step = partial.step;
     if (hasOwn(partial, 'bidAnalysisMode') && isValidBidMode(partial.bidAnalysisMode)) metaUpdates.bid_analysis_mode = partial.bidAnalysisMode;
     if (hasOwn(partial, 'bidAnalysisSelectedTaskIds')) metaUpdates.bid_analysis_selected_task_ids_json = jsonOrNull(normalizeBidAnalysisTaskIds(partial.bidAnalysisSelectedTaskIds));
+    if (hasOwn(partial, 'bidAnalysisSkipped')) metaUpdates.bid_analysis_skipped = toDbBool(partial.bidAnalysisSkipped);
+    if (hasOwn(partial, 'bidAnalysisSkippedAt')) metaUpdates.bid_analysis_skipped_at = partial.bidAnalysisSkippedAt ? String(partial.bidAnalysisSkippedAt) : null;
     if (hasOwn(partial, 'bidSectionMode')) metaUpdates.bid_section_mode = normalizeBidSectionMode(partial.bidSectionMode);
     if (hasOwn(partial, 'bidSections')) metaUpdates.bid_sections_json = jsonOrNull(normalizeBidSections(partial.bidSections));
     if (hasOwn(partial, 'bidSectionExtractionStatus')) metaUpdates.bid_section_extraction_status = normalizeBidSectionExtractionStatus(partial.bidSectionExtractionStatus);
@@ -1509,6 +1513,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       techRequirements: bidAnalysisTasks.techRequirements?.status === 'success' ? bidAnalysisTasks.techRequirements.content : '',
       bidAnalysisMode,
       bidAnalysisSelectedTaskIds,
+      bidAnalysisSkipped: fromDbBool(meta.bid_analysis_skipped),
+      bidAnalysisSkippedAt: meta.bid_analysis_skipped_at || null,
       bidAnalysisTasks,
       bidAnalysisProgress: calculateBidProgress(bidAnalysisMode, bidAnalysisTasks, bidAnalysisSelectedTaskIds),
       bidSectionMode: normalizeBidSectionMode(meta.bid_section_mode),

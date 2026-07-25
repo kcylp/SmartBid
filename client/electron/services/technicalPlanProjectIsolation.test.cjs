@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const Database = require('better-sqlite3');
 
-const { createSqliteDatabase } = require('./sqliteDatabase.cjs');
+const { createSqliteDatabase, schemaVersion } = require('./sqliteDatabase.cjs');
 const { createTechnicalPlanStore } = require('./technicalPlanStore.cjs');
 
 function createHarness() {
@@ -93,6 +93,31 @@ test('technical plan state is isolated when switching between bid-writing projec
   }
 });
 
+test('bid analysis skipped state persists and defaults per project', () => {
+  const harness = createHarness();
+  try {
+    const initialProjectA = harness.store.loadTechnicalPlan('project-a');
+    assert.equal(initialProjectA.bidAnalysisSkipped, false);
+    assert.equal(initialProjectA.bidAnalysisSkippedAt, null);
+
+    const skippedAt = '2026-07-25T12:34:56.000Z';
+    harness.store.updateTechnicalPlan({
+      bidAnalysisSkipped: true,
+      bidAnalysisSkippedAt: skippedAt,
+    });
+
+    const reloadedProjectA = harness.store.loadTechnicalPlan('project-a');
+    assert.equal(reloadedProjectA.bidAnalysisSkipped, true);
+    assert.equal(reloadedProjectA.bidAnalysisSkippedAt, skippedAt);
+
+    const projectB = harness.store.loadTechnicalPlan('project-b');
+    assert.equal(projectB.bidAnalysisSkipped, false);
+    assert.equal(projectB.bidAnalysisSkippedAt, null);
+  } finally {
+    harness.cleanup();
+  }
+});
+
 
 function createLegacyV20Database(userDataDir) {
   const databasePath = path.join(userDataDir, 'workspace', 'citichic.sqlite');
@@ -172,7 +197,7 @@ test('v20 global technical plan data is preserved and claimed by only the first 
   const sqlite = createSqliteDatabase(app);
   const store = createTechnicalPlanStore({ app, db: sqlite.db, fileService: null });
   try {
-    assert.equal(sqlite.db.pragma('user_version', { simple: true }), 21);
+    assert.equal(sqlite.db.pragma('user_version', { simple: true }), schemaVersion);
     assert.deepEqual(
       sqlite.db.prepare('SELECT DISTINCT project_id FROM technical_plan_outline_nodes').all(),
       [{ project_id: '__legacy_global__' }],
