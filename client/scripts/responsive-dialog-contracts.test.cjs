@@ -28,3 +28,25 @@ test('global app dialog constrains height while keeping message scrollable and a
   assert.match(messageRule, /overflow:\s*auto/);
   assert.match(actionsRule, /flex:\s*0\s+0\s+auto/);
 });
+
+test('writing prompt textareas have no fixed maximum height and keep useful row fallbacks', () => {
+  const css = read('src/styles/feature-bid-writing.css');
+  const workbench = read('src/features/bid-writing/components/DocumentWritingWorkbench.tsx');
+  const contentEdit = read('src/features/technical-plan/pages/ContentEditPage.tsx');
+
+  assert.doesNotMatch(cssRule(css, '.instruction-section textarea'), /max-height:\s*180px/);
+  assert.doesNotMatch(cssRule(css, '.bid-writing-composer textarea'), /max-height:\s*160px/);
+  assert.match(workbench, /<textarea\s+rows=\{6\}\s+value=\{instruction\}/);
+  assert.match(workbench, /<textarea\s+rows=\{5\}\s+value=\{request\}/);
+  assert.match(workbench, /<textarea\s+rows=\{16\}\s+value=\{draft\}/);
+  assert.match(contentEdit, /<textarea\s+rows=\{8\}\s+value=\{regenerateRequirement\}/);
+});
+
+test('HTML image type editor keeps a useful fluid height without blocking dialog shrink', () => {
+  const source = read('src/styles/feature-technical-plan.css');
+  const rule = cssRule(source, '.html-image-types-card textarea');
+
+  assert.match(rule, /height:\s*clamp\(/);
+  assert.match(rule, /min-height:\s*0/);
+  assert.doesNotMatch(rule, /min-height:\s*260px/);
+});

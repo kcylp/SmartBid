@@ -873,6 +873,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                 {instructionDirty && <small>未保存</small>}
               </div>
               <textarea
+                rows={6}
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
                 placeholder={copy.instructionPlaceholder}
@@ -947,6 +948,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
                   </div>
                   <div className="bid-writing-composer">
                     <textarea
+                      rows={5}
                       value={request}
                       onChange={(event) => setRequest(event.target.value)}
                       placeholder={copy.composerPlaceholder}
@@ -972,6 +974,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
               ) : (
                 <div className="bid-writing-draft" role="tabpanel">
                   <textarea
+                    rows={16}
                     value={draft}
                     onChange={(event) => {
                       setDraft(event.target.value);

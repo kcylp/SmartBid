@@ -1511,6 +1511,7 @@ function ContentEditPage({
               <Dialog.Description>输入本次重新生成的具体要求，AI 会只覆盖当前小节正文。</Dialog.Description>
             </div>
             <textarea
+              rows={8}
               value={regenerateRequirement}
               onChange={(event) => setRegenerateRequirement(event.target.value)}
               placeholder="例如：强化实施步骤，减少背景描述，突出设备配置与运维响应。"

@@ -1880,7 +1880,8 @@
 }
 
 .html-image-types-card textarea {
-  min-height: 260px;
+  height: clamp(8rem, 38vh, 16.25rem);
+  min-height: 0;
 }
 
 .export-progress-card {

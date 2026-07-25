@@ -558,7 +558,6 @@
 
 .instruction-section textarea {
   min-height: 96px;
-  max-height: 180px;
   padding: 9px 10px;
   font-size: 12px;
   line-height: 1.55;
@@ -730,7 +729,6 @@
 .bid-writing-composer textarea {
   width: 100%;
   min-height: 72px;
-  max-height: 160px;
   padding: 9px 10px;
   font-size: 13px;
   line-height: 1.55;
