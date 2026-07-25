@@ -4,12 +4,12 @@ export const appMenuItems: AppMenuItem[] = [
   {
     id: 'bid-generation',
     label: '标书生成',
-    description: '技术方案与商务标编制',
+    description: '按交付物选择：商务标书或技术方案',
     children: [
       {
         id: 'technical-plan',
-        label: '生成技术方案',
-        description: '根据招标文件重头编写一份标书',
+        label: '技术方案编制',
+        description: '适合负责“怎么干”的技术人员：输出技术路线、系统方案、实施与服务内容；招标要求出现技术参数、功能、施工或实施方案时选这里。',
         icon: 'document',
       },
       {
@@ -20,8 +20,8 @@ export const appMenuItems: AppMenuItem[] = [
       },
       {
         id: 'business-bid',
-        label: '商务标',
-        description: '整理商务响应、报价口径和合同偏离材料。',
+        label: '商务标书编制',
+        description: '适合负责报价与资质响应的商务人员：输出报价、资质、承诺和合同偏离材料；招标要求出现报价、资格、授权、承诺或商务条款时选这里。',
         icon: 'briefcase',
       },
     ],
