@@ -3,8 +3,8 @@
   "appId": "com.smartbid.workbench",
   "productName": "SmartBid",
   "buildId": "development-build",
-  "gitCommitSha": "18829d56e6234d292e5ba245b537d1af1e0f4214",
-  "builtAt": "2026-07-24T17:39:40.163Z",
+  "gitCommitSha": "c42c9b394b89c946005a36724699ab491c2820f5",
+  "builtAt": "2026-07-25T02:01:03.908Z",
   "keyId": "official-build-key-2026-01",
   "algorithm": "ECDSA_P256_SHA256",
   "signature": ""
