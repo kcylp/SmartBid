@@ -81,12 +81,14 @@ export interface ImageModelTestResult {
   mime_type?: string;
 }
 
-export type ImageModelProvider = 'jinlong' | 'volcengine' | 'google-ai-studio' | 'agnes' | 'custom';
+export type ImageModelProvider = string;
+export type ImageModelProtocol = 'openai-images' | 'google-generate-content' | (string & {});
 export type ImageModelStatus = 'untested' | 'available' | 'unavailable';
-export type ImageModelSize = 'auto' | '512' | '1K' | '2K' | '4K' | '1024x1024' | '1536x1024' | '1024x1536' | '2048x2048' | '2048x1152' | '3840x2160' | '2160x3840';
+export type ImageModelSize = string;
 
 export interface ImageModelConfig {
   provider: ImageModelProvider;
+  protocol: ImageModelProtocol;
   base_url?: string;
   api_key: string;
   model_name: string;
@@ -98,7 +100,12 @@ export interface ImageModelConfig {
   last_error?: string;
 }
 
-export type ImageModelProfiles = Record<ImageModelProvider, ImageModelConfig>;
+export interface ImageModelEndpoint extends ImageModelConfig {
+  id: string;
+  name: string;
+  enabled: boolean;
+  models: string[];
+}
 
 export type FileParserProvider = 'local' | 'mineru-accurate-api' | 'mineru-agent-api';
 
@@ -118,8 +125,10 @@ export interface AgentModeScenariosConfig {
 }
 
 export interface ClientConfig extends AiConfig {
+  model_list_scope?: 'text' | 'image';
   image_model: ImageModelConfig;
-  image_model_profiles: ImageModelProfiles;
+  image_model_endpoints: ImageModelEndpoint[];
+  active_image_model_endpoint_id: string;
   components: ComponentsConfig;
   agent_mode_scenarios: AgentModeScenariosConfig;
   update_channel?: UpdateChannel;

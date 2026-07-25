@@ -17,8 +17,6 @@ const DEFAULT_COMPONENT_CONCURRENCY_LIMIT = 5;
 const MIN_COMPONENT_CONCURRENCY_LIMIT = 1;
 const MAX_COMPONENT_CONCURRENCY_LIMIT = 20;
 const DEFAULT_HEADING_BORDER_CELL_COLORS = ['#eef5ff', '#f3f7ff', '#f8fbff', '#fbfdff', '#ffffff', '#ffffff'];
-const openAICompatibleImageSizes = ['auto', '1024x1024', '1536x1024', '1024x1536', '2048x2048', '2048x1152', '3840x2160', '2160x3840'];
-const googleImageSizes = ['512', '1K', '2K', '4K'];
 
 const defaultAgentModeScenarios = {
   existing_plan_expansion_original_outline_extraction: true,
@@ -170,6 +168,7 @@ const legacyTextModelProfiles = {
 const defaultImageModelProfiles = {
   jinlong: {
     provider: 'jinlong',
+    protocol: 'openai-images',
     base_url: 'https://api.example.com/v1',
     api_key: '',
     model_name: 'gpt-image-1',
@@ -182,6 +181,7 @@ const defaultImageModelProfiles = {
   },
   volcengine: {
     provider: 'volcengine',
+    protocol: 'openai-images',
     base_url: 'https://ark.cn-beijing.volces.com/api/v3',
     api_key: '',
     model_name: '',
@@ -194,6 +194,7 @@ const defaultImageModelProfiles = {
   },
   'google-ai-studio': {
     provider: 'google-ai-studio',
+    protocol: 'google-generate-content',
     base_url: 'https://generativelanguage.googleapis.com/v1beta',
     api_key: '',
     model_name: 'gemini-3.1-flash-image-preview',
@@ -206,6 +207,7 @@ const defaultImageModelProfiles = {
   },
   agnes: {
     provider: 'agnes',
+    protocol: 'openai-images',
     base_url: 'https://apihub.agnes-ai.com/v1',
     api_key: '',
     model_name: '',
@@ -218,6 +220,7 @@ const defaultImageModelProfiles = {
   },
   custom: {
     provider: 'custom',
+    protocol: 'openai-images',
     base_url: '',
     api_key: '',
     model_name: '',
@@ -229,6 +232,24 @@ const defaultImageModelProfiles = {
     last_error: '',
   },
 };
+
+const imageModelTemplateNames = {
+  jinlong: '兼容中转服务',
+  volcengine: '火山方舟',
+  'google-ai-studio': 'Google AI Studio',
+  agnes: 'Agnes AI',
+  custom: '自定义生图服务',
+};
+
+function createDefaultImageModelEndpoints() {
+  return imageModelProviders.map((provider) => ({
+    id: `image-${provider}`,
+    name: imageModelTemplateNames[provider],
+    enabled: true,
+    models: defaultImageModelProfiles[provider].model_name ? [defaultImageModelProfiles[provider].model_name] : [],
+    ...defaultImageModelProfiles[provider],
+  }));
+}
 
 const defaultExportFormat = {
   template_name: '默认模版',
@@ -320,7 +341,8 @@ const defaultConfig = {
   image_model: {
     ...defaultImageModelProfiles.jinlong,
   },
-  image_model_profiles: defaultImageModelProfiles,
+  image_model_endpoints: createDefaultImageModelEndpoints(),
+  active_image_model_endpoint_id: 'image-jinlong',
   components: {
     file_parser: {
       provider: 'local',
@@ -361,10 +383,6 @@ function isTextModelProvider(value) {
 
 function isLegacyTextModelProvider(value) {
   return legacyTextModelProviders.includes(value);
-}
-
-function isImageModelProvider(value) {
-  return imageModelProviders.includes(value);
 }
 
 function normalizeAiRequestMode(value, fallback = 'stream') {
@@ -494,54 +512,161 @@ function textProfileFromUnknownProvider(source, sourceProvider, fallback) {
   };
 }
 
-function getImageSizeOptions(provider) {
-  return provider === 'google-ai-studio' ? googleImageSizes : openAICompatibleImageSizes;
-}
-
-function normalizeImageSize(provider, value, fallback) {
-  const options = getImageSizeOptions(provider);
+function normalizeImageSize(value, fallback = '1024x1024') {
   const candidate = typeof value === 'string' ? value.trim() : '';
-  if (options.includes(candidate)) {
+  if (candidate) {
     return candidate;
   }
 
   const fallbackCandidate = typeof fallback === 'string' ? fallback.trim() : '';
-  if (options.includes(fallbackCandidate)) {
+  if (fallbackCandidate) {
     return fallbackCandidate;
   }
 
-  return provider === 'google-ai-studio' ? '1K' : '1024x1024';
+  return '1024x1024';
 }
 
-function normalizeImageModelProfile(provider, profile) {
-  const defaults = defaultImageModelProfiles[provider];
+function normalizeImageProtocol(value, fallback = 'openai-images') {
+  const protocol = typeof value === 'string' ? value.trim() : '';
+  return protocol || fallback;
+}
+
+function normalizeImageModels(value, modelName = '') {
+  const source = Array.isArray(value) ? value : [];
+  const models = [...new Set(source.map((model) => String(model || '').trim()).filter(Boolean))];
+  const activeModel = String(modelName || '').trim();
+  if (activeModel && !models.includes(activeModel)) {
+    models.unshift(activeModel);
+  }
+  return models;
+}
+
+function normalizeImageModelProfile(provider, profile, fallbackProfile) {
+  const defaults = fallbackProfile || defaultImageModelProfiles[provider] || defaultImageModelProfiles.custom;
   const source = profile || {};
-  const useProviderDefaultImageModel = provider === 'jinlong' && !String(source.model_name ?? '').trim();
   return {
-    provider,
-    base_url: provider === 'custom'
-      ? source.base_url !== undefined ? source.base_url : defaults.base_url
-      : defaults.base_url,
+    provider: String(source.provider || provider || defaults.provider || 'custom').trim() || 'custom',
+    protocol: normalizeImageProtocol(source.protocol, defaults.protocol),
+    base_url: source.base_url !== undefined ? source.base_url : defaults.base_url,
     api_key: source.api_key !== undefined ? source.api_key : defaults.api_key,
-    model_name: useProviderDefaultImageModel ? defaults.model_name : source.model_name !== undefined ? source.model_name : defaults.model_name,
-    image_size: normalizeImageSize(provider, useProviderDefaultImageModel ? defaults.image_size : source.image_size, defaults.image_size),
-    request_mode: normalizeAiRequestMode(useProviderDefaultImageModel ? defaults.request_mode : source.request_mode, defaults.request_mode),
+    model_name: source.model_name !== undefined ? source.model_name : defaults.model_name,
+    image_size: normalizeImageSize(source.image_size, defaults.image_size),
+    request_mode: normalizeAiRequestMode(source.request_mode, defaults.request_mode),
     concurrency_limit: normalizeImageConcurrencyLimit(source.concurrency_limit, defaults.concurrency_limit),
-    status: useProviderDefaultImageModel ? defaults.status : source.status !== undefined ? source.status : defaults.status,
-    tested_at: useProviderDefaultImageModel ? defaults.tested_at : source.tested_at !== undefined ? source.tested_at : defaults.tested_at,
-    last_error: useProviderDefaultImageModel ? defaults.last_error : source.last_error !== undefined ? source.last_error : defaults.last_error,
+    status: source.status !== undefined ? source.status : defaults.status,
+    tested_at: source.tested_at !== undefined ? source.tested_at : defaults.tested_at,
+    last_error: source.last_error !== undefined ? source.last_error : defaults.last_error,
   };
 }
 
-function normalizeImageModelProfiles(sourceProfiles) {
-  const profiles = {};
-  imageModelProviders.forEach((provider) => {
-    profiles[provider] = normalizeImageModelProfile(
-      provider,
-      sourceProfiles && typeof sourceProfiles === 'object' ? sourceProfiles[provider] : null,
+function normalizeImageModelEndpoint(endpoint, fallback, index, usedIds) {
+  const source = endpoint && typeof endpoint === 'object' ? endpoint : {};
+  const profile = normalizeImageModelProfile(source.provider || fallback.provider, source, fallback);
+  const baseId = String(source.id || fallback.id || `image-endpoint-${index + 1}`).trim() || `image-endpoint-${index + 1}`;
+  let id = baseId;
+  let suffix = 2;
+  while (usedIds.has(id)) {
+    id = `${baseId}-${suffix}`;
+    suffix += 1;
+  }
+  usedIds.add(id);
+  return {
+    id,
+    name: String(source.name || fallback.name || profile.provider || `生图配置 ${index + 1}`).trim() || `生图配置 ${index + 1}`,
+    enabled: source.enabled === undefined ? fallback.enabled !== false : Boolean(source.enabled),
+    models: normalizeImageModels(source.models, profile.model_name),
+    ...profile,
+  };
+}
+
+function migrateLegacyImageModelEndpoints(source) {
+  const sourceProfiles = source.image_model_profiles && typeof source.image_model_profiles === 'object'
+    ? source.image_model_profiles
+    : {};
+  const usedIds = new Set();
+  const endpoints = createDefaultImageModelEndpoints().map((fallback, index) => normalizeImageModelEndpoint(
+    sourceProfiles[fallback.provider],
+    fallback,
+    index,
+    usedIds,
+  ));
+  const flat = source.image_model && typeof source.image_model === 'object' ? source.image_model : {};
+  const flatProvider = String(flat.provider || defaultConfig.image_model.provider).trim() || defaultConfig.image_model.provider;
+  let activeIndex = endpoints.findIndex((endpoint) => endpoint.provider === flatProvider);
+  if (activeIndex < 0) {
+    const fallback = {
+      id: `image-${flatProvider.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'custom'}`,
+      name: flatProvider,
+      enabled: true,
+      models: [],
+      ...defaultImageModelProfiles.custom,
+      provider: flatProvider,
+    };
+    endpoints.push(normalizeImageModelEndpoint(flat, fallback, endpoints.length, usedIds));
+    activeIndex = endpoints.length - 1;
+  } else if (!sourceProfiles[flatProvider] || typeof sourceProfiles[flatProvider] !== 'object') {
+    endpoints[activeIndex] = normalizeImageModelEndpoint(
+      { ...endpoints[activeIndex], ...flat, id: endpoints[activeIndex].id, name: endpoints[activeIndex].name, models: endpoints[activeIndex].models },
+      endpoints[activeIndex],
+      activeIndex,
+      new Set(endpoints.filter((_, index) => index !== activeIndex).map((endpoint) => endpoint.id)),
     );
-  });
-  return profiles;
+  }
+  return {
+    endpoints,
+    activeEndpointId: endpoints[activeIndex].id,
+  };
+}
+
+function normalizeImageModelEndpointState(source) {
+  const sourceEndpoints = Array.isArray(source.image_model_endpoints) ? source.image_model_endpoints : [];
+  if (!sourceEndpoints.length) {
+    return migrateLegacyImageModelEndpoints(source);
+  }
+
+  const defaults = createDefaultImageModelEndpoints();
+  const usedIds = new Set();
+  const endpoints = sourceEndpoints.map((endpoint, index) => normalizeImageModelEndpoint(
+    endpoint,
+    defaults.find((item) => item.provider === endpoint?.provider) || {
+      ...defaults[defaults.length - 1],
+      id: `image-endpoint-${index + 1}`,
+      name: endpoint?.name || endpoint?.provider || `生图配置 ${index + 1}`,
+      provider: endpoint?.provider || 'custom',
+    },
+    index,
+    usedIds,
+  ));
+  const requestedActiveId = String(source.active_image_model_endpoint_id || '').trim();
+  const requestedActiveIndex = endpoints.findIndex((endpoint) => endpoint.id === requestedActiveId);
+  const enabledIndex = endpoints.findIndex((endpoint) => endpoint.enabled);
+  const resolvedActiveIndex = requestedActiveIndex >= 0 && endpoints[requestedActiveIndex].enabled
+    ? requestedActiveIndex
+    : enabledIndex >= 0
+      ? enabledIndex
+      : requestedActiveIndex >= 0
+        ? requestedActiveIndex
+        : 0;
+  return {
+    endpoints,
+    activeEndpointId: endpoints[resolvedActiveIndex]?.id || endpoints[0].id,
+  };
+}
+
+function imageProfileFromEndpoint(endpoint) {
+  return {
+    provider: endpoint.provider,
+    protocol: endpoint.protocol,
+    base_url: endpoint.base_url,
+    api_key: endpoint.api_key,
+    model_name: endpoint.model_name,
+    image_size: endpoint.image_size,
+    request_mode: endpoint.request_mode,
+    concurrency_limit: endpoint.concurrency_limit,
+    status: endpoint.enabled === false ? 'unavailable' : endpoint.status,
+    tested_at: endpoint.tested_at,
+    last_error: endpoint.last_error,
+  };
 }
 
 function normalizeAgentModeScenarios(source) {
@@ -743,11 +868,10 @@ function normalizeConfig(config) {
     request_mode: activeEndpoint.request_mode,
   };
   textModelProfiles[activeTextProvider] = activeTextProfile;
-  const sourceImageModel = source.image_model && typeof source.image_model === 'object' ? source.image_model : {};
-  const imageModelProvider = isImageModelProvider(sourceImageModel.provider) ? sourceImageModel.provider : defaultConfig.image_model.provider;
-  const imageModelProfiles = normalizeImageModelProfiles(source.image_model_profiles);
-  imageModelProfiles[imageModelProvider] = normalizeImageModelProfile(imageModelProvider, sourceImageModel);
-  const activeImageProfile = imageModelProfiles[imageModelProvider];
+  const imageEndpointState = normalizeImageModelEndpointState(source);
+  const activeImageEndpoint = imageEndpointState.endpoints.find((endpoint) => endpoint.id === imageEndpointState.activeEndpointId)
+    || imageEndpointState.endpoints[0];
+  const activeImageProfile = imageProfileFromEndpoint(activeImageEndpoint);
   const hasGpuHardwareAccelerationEnabled = typeof source.gpu_hardware_acceleration_enabled === 'boolean';
   const hasGpuHardwareAccelerationConfigured = typeof source.gpu_hardware_acceleration_configured === 'boolean';
   const gpuHardwareAccelerationConfigured = hasGpuHardwareAccelerationConfigured
@@ -771,7 +895,8 @@ function normalizeConfig(config) {
     concurrency_limit: activeTextProfile.concurrency_limit,
     request_mode: activeTextProfile.request_mode,
     image_model: activeImageProfile,
-    image_model_profiles: imageModelProfiles,
+    image_model_endpoints: imageEndpointState.endpoints,
+    active_image_model_endpoint_id: imageEndpointState.activeEndpointId,
     components: normalizeComponentsConfig(source.components),
     update_channel: normalizeUpdateChannel(source.update_channel),
     gpu_hardware_acceleration_enabled: gpuHardwareAccelerationEnabled,
@@ -788,15 +913,17 @@ function normalizeConfig(config) {
 const CONFIG_CIPHER_HEADER = 'citichic-enc-v1:';
 
 function encryptConfigJson(plainText) {
-  if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+  if (!safeStorage) {
     return plainText;
+  }
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('配置加密不可用，已拒绝写入明文配置');
   }
   try {
     const encrypted = safeStorage.encryptString(plainText);
     return CONFIG_CIPHER_HEADER + encrypted.toString('base64');
   } catch (error) {
-    console.warn('[configStore] 配置加密失败，回退为明文存储', error);
-    return plainText;
+    throw new Error(`配置加密失败，已拒绝写入明文配置：${error.message}`);
   }
 }
 
@@ -879,10 +1006,6 @@ function createConfigStore(app) {
           text_model_profiles: {
             ...currentConfig.text_model_profiles,
             ...(config && config.text_model_profiles ? config.text_model_profiles : {}),
-          },
-          image_model_profiles: {
-            ...currentConfig.image_model_profiles,
-            ...(config && config.image_model_profiles ? config.image_model_profiles : {}),
           },
           agent_mode_scenarios: {
             ...currentConfig.agent_mode_scenarios,

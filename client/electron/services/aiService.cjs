@@ -106,8 +106,59 @@ const OPENAI_IMAGE_PROVIDER_META = {
   },
 };
 
+function getImageProviderMeta(imageConfig) {
+  const provider = String(imageConfig?.provider || 'custom').trim() || 'custom';
+  const template = OPENAI_IMAGE_PROVIDER_META[provider];
+  if (template) {
+    return template;
+  }
+  return {
+    label: provider,
+    defaultBaseUrl: '',
+    logProvider: provider,
+    modelLabel: '生图模型名称',
+  };
+}
+
 function trimBaseUrl(baseUrl) {
   return String(baseUrl || '').trim().replace(/\/+$/, '');
+}
+
+function getImageModelListCandidates(imageConfig) {
+  const protocol = String(imageConfig?.protocol || '').trim();
+  if (protocol === 'google-generate-content') {
+    const baseUrl = trimBaseUrl(imageConfig.base_url);
+    if (!baseUrl) return [];
+    const url = baseUrl.toLowerCase().endsWith('/models')
+      ? baseUrl
+      : `${baseUrl}/models`;
+    return [{
+      url,
+      protocol,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': imageConfig.api_key,
+      },
+    }];
+  }
+  if (protocol === 'openai-images') {
+    return getModelListCandidates({
+      api_key: imageConfig.api_key,
+      base_url: imageConfig.base_url,
+      protocol: 'openai-chat',
+      text_model_protocol: 'openai-chat',
+      text_model_provider: imageConfig.provider,
+    });
+  }
+  return [];
+}
+
+function extractImageModelIds(payload, protocol) {
+  const ids = extractModelIds(payload);
+  if (protocol !== 'google-generate-content') {
+    return ids;
+  }
+  return [...new Set(ids.map((id) => id.replace(/^models\//, '')).filter(Boolean))];
 }
 
 function requireBaseUrl(baseUrl, message) {
@@ -319,6 +370,10 @@ function imageExtensionFromMime(mimeType) {
 
 function getImageModelAvailability(config) {
   const imageConfig = config.image_model || {};
+  const imageEndpoints = Array.isArray(config.image_model_endpoints) ? config.image_model_endpoints : [];
+  if (imageEndpoints.length > 0 && !imageEndpoints.some((endpoint) => endpoint?.enabled)) {
+    return { available: false, status: 'unavailable', message: '请先启用至少一个生图配置' };
+  }
   if (imageConfig.status !== 'available') {
     return { available: false, status: imageConfig.status || 'untested', message: '生图模型未测试可用' };
   }
@@ -1305,7 +1360,7 @@ async function chatWithConfig(app, config, request) {
 
 async function testOpenAICompatibleImageModel(app, config, provider) {
   const imageConfig = config.image_model || {};
-  const meta = OPENAI_IMAGE_PROVIDER_META[provider] || OPENAI_IMAGE_PROVIDER_META.volcengine;
+  const meta = getImageProviderMeta({ ...imageConfig, provider });
   let responseData = null;
   let analyticsTracked = false;
 
@@ -1421,20 +1476,21 @@ async function testOpenAICompatibleImageModel(app, config, provider) {
 
 async function testGoogleImageModel(app, config) {
   const imageConfig = config.image_model || {};
+  const meta = getImageProviderMeta(imageConfig);
   let analyticsTracked = false;
 
   if (!imageConfig.api_key) {
-    throw new Error('请先填写 Google AI Studio API Key');
+    throw new Error(`请先填写${meta.label} API Key`);
   }
 
   if (!imageConfig.model_name) {
-    throw new Error('请先填写 Google 生图模型名称');
+    throw new Error(`请先填写${meta.label}生图模型名称`);
   }
 
-  const baseUrl = requireBaseUrl(imageConfig.base_url, 'Google AI Studio Base URL 缺失，请重新选择服务商后保存配置');
+  const baseUrl = requireBaseUrl(imageConfig.base_url, `${meta.label} Base URL 缺失，请填写后保存配置`);
   const requestMode = normalizeImageRequestMode(imageConfig);
   const requestId = createRequestId();
-  const logTitle = 'AI生图测试-Google AI Studio';
+  const logTitle = `AI生图测试-${meta.label}`;
   const requestBody = createGoogleImageRequestBody('大字报，内容是“标书生成测试”', normalizeGoogleImageSize(imageConfig));
   const url = createGoogleImageUrl(baseUrl, imageConfig.model_name, requestMode);
   let responseData = null;
@@ -1444,7 +1500,7 @@ async function testGoogleImageModel(app, config) {
       request_id: requestId,
       log_title: logTitle,
       type: 'image-test-pending',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       url,
       request: requestBody,
@@ -1457,7 +1513,7 @@ async function testGoogleImageModel(app, config) {
         imageConfig,
         requestBody,
         requestMode,
-        'Google AI Studio 生图测试失败',
+        `${meta.label}生图测试失败`,
         { signal },
       ),
       AI_REQUEST_TIMEOUT_MS,
@@ -1468,14 +1524,14 @@ async function testGoogleImageModel(app, config) {
     const inlineData = getGoogleImageInlineData(responseData);
 
     if (!inlineData?.data) {
-      throw createAiResponseDataError('Google AI Studio 生图测试未返回图片数据', responseData);
+      throw createAiResponseDataError(`${meta.label}生图测试未返回图片数据`, responseData);
     }
 
     writeAiLog(app, config, {
       request_id: requestId,
       log_title: logTitle,
       type: 'image-test',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       request: requestBody,
       response: safeImageResponse(responseData),
@@ -1501,7 +1557,7 @@ async function testGoogleImageModel(app, config) {
       request_id: requestId,
       log_title: logTitle,
       type: 'image-test-error',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       request: requestBody,
       response: getAiErrorLogResponse(error, responseData ? safeImageResponse(responseData) : null),
@@ -1516,7 +1572,7 @@ async function testGoogleImageModel(app, config) {
 
 async function generateOpenAICompatibleImage(app, config, request, provider) {
   const imageConfig = config.image_model || {};
-  const meta = OPENAI_IMAGE_PROVIDER_META[provider] || OPENAI_IMAGE_PROVIDER_META.volcengine;
+  const meta = getImageProviderMeta({ ...imageConfig, provider });
   const requestId = createRequestId();
   const logTitle = resolveAiLogTitle(request, request.title ? `AI生图-${request.title}` : 'AI生图');
   const requestMode = normalizeImageRequestMode(imageConfig);
@@ -1600,11 +1656,12 @@ async function generateOpenAICompatibleImage(app, config, request, provider) {
 
 async function generateGoogleImage(app, config, request) {
   const imageConfig = config.image_model || {};
+  const meta = getImageProviderMeta(imageConfig);
   const requestId = createRequestId();
   const logTitle = resolveAiLogTitle(request, request.title ? `AI生图-${request.title}` : 'AI生图');
   const requestMode = normalizeImageRequestMode(imageConfig);
   const requestBody = createGoogleImageRequestBody(normalizeImagePrompt(request), normalizeGoogleImageSize(imageConfig));
-  const baseUrl = requireBaseUrl(imageConfig.base_url, 'Google AI Studio Base URL 缺失，请重新选择服务商后保存配置');
+  const baseUrl = requireBaseUrl(imageConfig.base_url, `${meta.label} Base URL 缺失，请填写后保存配置`);
   const url = createGoogleImageUrl(baseUrl, imageConfig.model_name, requestMode);
   let responseData = null;
   let analyticsTracked = false;
@@ -1614,7 +1671,7 @@ async function generateGoogleImage(app, config, request) {
       request_id: requestId,
       log_title: logTitle,
       type: 'image-pending',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       url,
       request: requestBody,
@@ -1627,7 +1684,7 @@ async function generateGoogleImage(app, config, request) {
         imageConfig,
         requestBody,
         requestMode,
-        'Google AI Studio 生图失败',
+        `${meta.label}生图失败`,
         { signal },
       ),
       AI_REQUEST_TIMEOUT_MS,
@@ -1637,7 +1694,7 @@ async function generateGoogleImage(app, config, request) {
     const inlineData = getGoogleImageInlineData(responseData);
 
     if (!inlineData?.data) {
-      throw createAiResponseDataError('Google AI Studio 生图未返回图片数据', responseData);
+      throw createAiResponseDataError(`${meta.label}生图未返回图片数据`, responseData);
     }
 
     const saved = saveGeneratedImage(app, {
@@ -1648,7 +1705,7 @@ async function generateGoogleImage(app, config, request) {
       request_id: requestId,
       log_title: logTitle,
       type: 'image',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       request: requestBody,
       response: safeImageResponse(responseData),
@@ -1665,7 +1722,7 @@ async function generateGoogleImage(app, config, request) {
       request_id: requestId,
       log_title: logTitle,
       type: 'image-error',
-      provider: 'google-ai-studio',
+      provider: meta.logProvider,
       request_mode: requestMode,
       request: requestBody,
       response: getAiErrorLogResponse(error, responseData ? safeImageResponse(responseData) : null),
@@ -1684,15 +1741,15 @@ async function generateImageWithConfig(app, config, request) {
     throw new Error(availability.message);
   }
 
-  if (config.image_model?.provider === 'jinlong' || config.image_model?.provider === 'volcengine' || config.image_model?.provider === 'agnes' || config.image_model?.provider === 'custom') {
+  if (config.image_model?.protocol === 'openai-images') {
     return generateOpenAICompatibleImage(app, config, request, config.image_model.provider);
   }
 
-  if (config.image_model?.provider === 'google-ai-studio') {
+  if (config.image_model?.protocol === 'google-generate-content') {
     return generateGoogleImage(app, config, request);
   }
 
-  throw new Error('当前生图服务商暂不支持正文配图');
+  throw new Error(`不支持的生图请求协议：${config.image_model?.protocol || '未配置'}`);
 }
 
 function createAiService({ app, configStore }) {
@@ -1824,15 +1881,15 @@ function createAiService({ app, configStore }) {
         analytics_created_at: config.analytics_created_at || currentConfig.analytics_created_at,
       };
 
-      if (trackedConfig.image_model?.provider === 'jinlong' || trackedConfig.image_model?.provider === 'volcengine' || trackedConfig.image_model?.provider === 'agnes' || trackedConfig.image_model?.provider === 'custom') {
+      if (trackedConfig.image_model?.protocol === 'openai-images') {
         return testOpenAICompatibleImageModel(app, trackedConfig, trackedConfig.image_model.provider);
       }
 
-      if (trackedConfig.image_model?.provider === 'google-ai-studio') {
+      if (trackedConfig.image_model?.protocol === 'google-generate-content') {
         return testGoogleImageModel(app, trackedConfig);
       }
 
-      throw new Error('当前服务商暂不支持测试');
+      throw new Error(`不支持的生图请求协议：${trackedConfig.image_model?.protocol || '未配置'}`);
     },
 
     getImageModelAvailability() {
@@ -1861,18 +1918,31 @@ function createAiService({ app, configStore }) {
     },
 
     async listModels(configOverride) {
-      const config = configOverride || configStore.load();
+      const isImageModelRequest = configOverride?.model_list_scope === 'image';
+      const config = isImageModelRequest
+        ? configOverride.image_model || {}
+        : configOverride || configStore.load();
+      const modelTypeLabel = isImageModelRequest ? '生图模型' : '文本模型';
 
       if (!config.api_key) {
-        return { success: false, message: '请先填写文本模型 API Key', models: [] };
+        return { success: false, message: `请先填写${modelTypeLabel} API Key`, models: [] };
       }
 
       if (!trimBaseUrl(config.base_url)) {
-        return { success: false, message: '请先填写文本模型 Base URL', models: [] };
+        return { success: false, message: `请先填写${modelTypeLabel} Base URL`, models: [] };
       }
 
-      const candidates = getModelListCandidates(config);
+      const candidates = isImageModelRequest
+        ? getImageModelListCandidates(config)
+        : getModelListCandidates(config);
       if (!candidates.length) {
+        if (isImageModelRequest && config.protocol) {
+          return {
+            success: false,
+            message: `不支持的生图模型列表协议：${config.protocol}`,
+            models: [],
+          };
+        }
         return { success: false, message: '无法从 Base URL 推导出模型列表端点，请检查地址是否完整', models: [] };
       }
 
@@ -1919,7 +1989,9 @@ function createAiService({ app, configStore }) {
           continue;
         }
 
-        const ids = extractModelIds(data);
+        const ids = isImageModelRequest
+          ? extractImageModelIds(data, config.protocol)
+          : extractModelIds(data);
         if (!ids.length) {
           lastReason = '模型列表为空';
           continue;

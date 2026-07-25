@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackConfigUsage } from '../../../shared/analytics/analytics';
-import { DetailHelpLink, FloatingToolbar, InputWithAction, OfflineLicenseActivationDialog, useToast } from '../../../shared/ui';
+import { DetailHelpLink, FloatingToolbar, OfflineLicenseActivationDialog, useToast } from '../../../shared/ui';
 import { showUpdateReadyToast } from '../../../shared/updateToast';
 import type { FloatingToolbarGroup } from '../../../shared/ui';
-import type { AgentModeScenariosConfig, AgentSelfCheckResult, AgentToolCheckResult, AiRequestMode, ClientConfig, ComponentsConfig, ConfiguredTextModelProvider, FileParserProvider, ImageModelConfig, ImageModelProfiles, ImageModelProvider, ImageModelSize, ImageModelStatus, LicenseRuntimeStatus, TextModelConfig, TextModelEndpoint, TextModelProfiles, TextModelProvider, TextModelProtocol } from '../../../shared/types';
+import type { AgentModeScenariosConfig, AgentSelfCheckResult, AgentToolCheckResult, AiRequestMode, ClientConfig, ComponentsConfig, ConfiguredTextModelProvider, FileParserProvider, ImageModelConfig, ImageModelEndpoint, ImageModelProtocol, ImageModelProvider, ImageModelStatus, LicenseRuntimeStatus, TextModelConfig, TextModelEndpoint, TextModelProfiles, TextModelProvider, TextModelProtocol } from '../../../shared/types';
 import type { SettingsPageState } from '../types';
 import TextModelSwitchPanel from '../components/TextModelSwitchPanel';
 import AboutSettingsSection from '../components/AboutSettingsSection';
@@ -186,190 +186,179 @@ function textProfileFromState(textModel: SettingsPageState['textModel']): TextMo
   };
 }
 
-const imageProviders: Array<{ value: ImageModelProvider; label: string }> = [
-  { value: 'jinlong', label: '兼容中转服务' },
-  { value: 'volcengine', label: '火山方舟' },
-  { value: 'google-ai-studio', label: 'Google AI Studio' },
-  { value: 'agnes', label: 'Agnes AI' },
-  { value: 'custom', label: '自定义 OpenAI-like' },
-];
-
 const DEFAULT_IMAGE_CONCURRENCY_LIMIT = 2;
 
-const openAICompatibleImageSizeOptions: Array<{ value: ImageModelSize; label: string }> = [
-  { value: 'auto', label: '自动' },
-  { value: '1024x1024', label: '1024×1024（1K 方图）' },
-  { value: '1536x1024', label: '1536×1024（1K 横图）' },
-  { value: '1024x1536', label: '1024×1536（1K 竖图）' },
-  { value: '2048x2048', label: '2048×2048（2K 方图）' },
-  { value: '2048x1152', label: '2048×1152（2K 横图）' },
-  { value: '3840x2160', label: '3840×2160（4K 横图）' },
-  { value: '2160x3840', label: '2160×3840（4K 竖图）' },
-];
-
-const googleImageSizeOptions: Array<{ value: ImageModelSize; label: string }> = [
-  { value: '512', label: '512' },
-  { value: '1K', label: '1K' },
-  { value: '2K', label: '2K' },
-  { value: '4K', label: '4K' },
-];
-
-function getImageSizeOptions(provider: ImageModelProvider) {
-  return provider === 'google-ai-studio' ? googleImageSizeOptions : openAICompatibleImageSizeOptions;
+interface ImageProviderTemplate {
+  value: string;
+  label: string;
+  provider: ImageModelProvider;
+  protocol: ImageModelProtocol;
+  baseUrl: string;
+  model: string;
+  size: string;
+  requestMode: AiRequestMode;
+  apiKeyUrl?: string;
 }
 
-function normalizeImageSize(provider: ImageModelProvider, value?: string): ImageModelSize {
-  const options = getImageSizeOptions(provider);
-  const candidate = String(value || '').trim() as ImageModelSize;
-  return options.some((option) => option.value === candidate)
-    ? candidate
-    : provider === 'google-ai-studio' ? '1K' : '1024x1024';
-}
-
-const imageProviderDefaults: ImageModelProfiles = {
-  jinlong: {
+const imageProviderTemplates: ImageProviderTemplate[] = [
+  {
+    value: 'jinlong',
+    label: '兼容中转服务',
     provider: 'jinlong',
-    base_url: 'https://api.example.com/v1',
-    api_key: '',
-    model_name: 'gpt-image-1',
-    image_size: '1024x1024',
-    request_mode: 'normal',
-    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
-    status: 'untested',
-    tested_at: '',
-    last_error: '',
+    protocol: 'openai-images',
+    baseUrl: 'https://api.example.com/v1',
+    model: 'gpt-image-1',
+    size: '1024x1024',
+    requestMode: 'normal',
+    apiKeyUrl: 'https://s.markup.com.cn/jl',
   },
-  volcengine: {
+  {
+    value: 'volcengine',
+    label: '火山方舟',
     provider: 'volcengine',
-    base_url: 'https://ark.cn-beijing.volces.com/api/v3',
-    api_key: '',
-    model_name: '',
-    image_size: '1024x1024',
-    request_mode: 'stream',
-    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
-    status: 'untested',
-    tested_at: '',
-    last_error: '',
+    protocol: 'openai-images',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: '',
+    size: '1024x1024',
+    requestMode: 'stream',
+    apiKeyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
   },
-  'google-ai-studio': {
+  {
+    value: 'google-ai-studio',
+    label: 'Google AI Studio',
     provider: 'google-ai-studio',
-    base_url: 'https://generativelanguage.googleapis.com/v1beta',
-    api_key: '',
-    model_name: 'gemini-3.1-flash-image-preview',
-    image_size: '1K',
-    request_mode: 'stream',
-    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
-    status: 'untested',
-    tested_at: '',
-    last_error: '',
+    protocol: 'google-generate-content',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    model: 'gemini-3.1-flash-image-preview',
+    size: '1K',
+    requestMode: 'stream',
+    apiKeyUrl: 'https://aistudio.google.com/api-keys',
   },
-  agnes: {
+  {
+    value: 'agnes',
+    label: 'Agnes AI',
     provider: 'agnes',
-    base_url: 'https://apihub.agnes-ai.com/v1',
-    api_key: '',
-    model_name: '',
-    image_size: '1024x1024',
-    request_mode: 'stream',
-    concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
-    status: 'untested',
-    tested_at: '',
-    last_error: '',
+    protocol: 'openai-images',
+    baseUrl: 'https://apihub.agnes-ai.com/v1',
+    model: '',
+    size: '1024x1024',
+    requestMode: 'stream',
+    apiKeyUrl: 'https://platform.agnes-ai.com/settings/apiKeys',
   },
-  custom: {
+  {
+    value: 'custom',
+    label: '自定义兼容接口',
     provider: 'custom',
-    base_url: '',
+    protocol: 'openai-images',
+    baseUrl: '',
+    model: '',
+    size: '1024x1024',
+    requestMode: 'stream',
+  },
+];
+
+const imageProtocolOptions: Array<{ value: ImageModelProtocol; label: string; detail: string }> = [
+  { value: 'openai-images', label: 'OpenAI Images', detail: '/images/generations' },
+  { value: 'google-generate-content', label: 'Google generateContent', detail: '/models/{model}:generateContent' },
+];
+
+const recommendedImageSizes = [
+  'auto',
+  '512',
+  '1K',
+  '2K',
+  '4K',
+  '1024x1024',
+  '1536x1024',
+  '1024x1536',
+  '2048x2048',
+  '2048x1152',
+  '3840x2160',
+  '2160x3840',
+];
+
+function createImageEndpointId() {
+  const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `image-endpoint-${suffix}`;
+}
+
+function createImageEndpointFromTemplate(template: ImageProviderTemplate, index: number, id = createImageEndpointId()): ImageModelEndpoint {
+  return {
+    id,
+    name: template.label || `生图配置 ${index}`,
+    provider: template.provider,
+    protocol: template.protocol,
+    base_url: template.baseUrl,
     api_key: '',
-    model_name: '',
-    image_size: '1024x1024',
-    request_mode: 'stream',
+    enabled: true,
+    models: template.model ? [template.model] : [],
+    model_name: template.model,
+    image_size: template.size,
+    request_mode: template.requestMode,
     concurrency_limit: DEFAULT_IMAGE_CONCURRENCY_LIMIT,
     status: 'untested',
     tested_at: '',
     last_error: '',
-  },
-};
-
-const imageProviderApiKeyUrls: Record<ImageModelProvider, string> = {
-  jinlong: 'https://s.markup.com.cn/jl',
-  volcengine: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
-  'google-ai-studio': 'https://aistudio.google.com/api-keys',
-  agnes: 'https://platform.agnes-ai.com/settings/apiKeys',
-  custom: '',
-};
-
-const imageProviderLabels: Record<ImageModelProvider, string> = {
-  jinlong: '兼容中转服务',
-  volcengine: '火山方舟',
-  'google-ai-studio': 'Google AI Studio',
-  agnes: 'Agnes AI',
-  custom: '自定义生图服务',
-};
-
-function getImageBaseUrlDescription(provider: ImageModelProvider) {
-  if (provider === 'jinlong') return '兼容中转服务 OpenAI 兼容接口地址';
-  if (provider === 'volcengine') return '火山方舟 OpenAI 兼容接口地址';
-  if (provider === 'agnes') return 'Agnes AI OpenAI 兼容接口地址';
-  if (provider === 'custom') return '填写兼容 OpenAI /images/generations 的接口地址';
-  return 'Google Gemini API REST 地址';
-}
-
-function getImageApiKeyDescription(provider: ImageModelProvider) {
-  if (provider === 'jinlong') return '用于调用兼容中转服务图片生成 API';
-  if (provider === 'volcengine') return '用于调用火山方舟图片生成 API';
-  if (provider === 'agnes') return '用于调用 Agnes AI 图片生成 API';
-  if (provider === 'custom') return '用于调用自定义 OpenAI-like 生图接口';
-  return '用于调用 Google AI Studio Gemini API';
-}
-
-function getImageModelDescription(provider: ImageModelProvider) {
-  if (provider === 'jinlong') return '填写兼容中转服务已开通的生图模型名称';
-  if (provider === 'volcengine') return '填写火山方舟控制台中已开通的模型或推理接入点 ID';
-  if (provider === 'agnes') return '填写 Agnes AI 已开通的生图模型名称';
-  if (provider === 'custom') return '填写自定义接口支持的生图模型名称';
-  return '选择或填写支持图片生成的 Gemini 模型';
-}
-
-function getImageModelPlaceholder(provider: ImageModelProvider) {
-  if (provider === 'jinlong') return '请输入已开通的生图模型名称';
-  if (provider === 'volcengine') return '请输入已开通的模型或推理接入点 ID';
-  if (provider === 'agnes') return '请输入 Agnes AI 生图模型名称';
-  if (provider === 'custom') return '请输入 OpenAI-like 生图模型名称';
-  return 'gemini-3.1-flash-image-preview';
-}
-
-function createDefaultImageModelProfiles(): ImageModelProfiles {
-  return imageProviders.reduce((profiles, provider) => ({
-    ...profiles,
-    [provider.value]: { ...imageProviderDefaults[provider.value] },
-  }), {} as ImageModelProfiles);
-}
-
-function normalizeImageModelProfile(provider: ImageModelProvider, profile?: Partial<ImageModelConfig>): ImageModelConfig {
-  const defaults = imageProviderDefaults[provider];
-  const useProviderDefaultImageModel = provider === 'jinlong' && !String(profile?.model_name ?? '').trim();
-  return {
-    provider,
-    base_url: provider === 'custom' ? profile?.base_url ?? defaults.base_url : defaults.base_url,
-    api_key: profile?.api_key ?? defaults.api_key,
-    model_name: useProviderDefaultImageModel ? defaults.model_name : profile?.model_name ?? defaults.model_name,
-    image_size: normalizeImageSize(provider, useProviderDefaultImageModel ? defaults.image_size : profile?.image_size ?? defaults.image_size),
-    request_mode: normalizeAiRequestMode(useProviderDefaultImageModel ? defaults.request_mode : profile?.request_mode ?? defaults.request_mode),
-    concurrency_limit: normalizeImageConcurrencyLimit(profile?.concurrency_limit ?? defaults.concurrency_limit),
-    status: useProviderDefaultImageModel ? defaults.status : profile?.status ?? defaults.status,
-    tested_at: useProviderDefaultImageModel ? defaults.tested_at : profile?.tested_at ?? defaults.tested_at,
-    last_error: useProviderDefaultImageModel ? defaults.last_error : profile?.last_error ?? defaults.last_error,
   };
+}
+
+function createDefaultImageModelEndpoints(): ImageModelEndpoint[] {
+  return imageProviderTemplates.map((template, index) => createImageEndpointFromTemplate(template, index + 1, `image-${template.value}`));
+}
+
+function normalizeImageModelEndpoint(endpoint: Partial<ImageModelEndpoint> | undefined, index: number): ImageModelEndpoint {
+  const provider = String(endpoint?.provider || 'custom').trim() || 'custom';
+  const template = imageProviderTemplates.find((item) => item.provider === provider)
+    || imageProviderTemplates[imageProviderTemplates.length - 1];
+  const modelName = String(endpoint?.model_name ?? template.model).trim();
+  const models = [...new Set([
+    ...(Array.isArray(endpoint?.models) ? endpoint.models : []),
+    modelName,
+  ].map((model) => String(model || '').trim()).filter(Boolean))];
+  return {
+    id: String(endpoint?.id || `image-endpoint-${index + 1}`).trim() || `image-endpoint-${index + 1}`,
+    name: String(endpoint?.name || template.label || `生图配置 ${index + 1}`).trim() || `生图配置 ${index + 1}`,
+    provider,
+    protocol: String(endpoint?.protocol || template.protocol).trim() as ImageModelProtocol,
+    base_url: endpoint?.base_url ?? template.baseUrl,
+    api_key: endpoint?.api_key ?? '',
+    enabled: endpoint?.enabled === undefined ? true : Boolean(endpoint.enabled),
+    models,
+    model_name: modelName,
+    image_size: String(endpoint?.image_size || template.size).trim() || template.size,
+    request_mode: normalizeAiRequestMode(endpoint?.request_mode || template.requestMode),
+    concurrency_limit: normalizeImageConcurrencyLimit(endpoint?.concurrency_limit),
+    status: endpoint?.status || 'untested',
+    tested_at: endpoint?.tested_at || '',
+    last_error: endpoint?.last_error || '',
+  };
+}
+
+function normalizeImageModelEndpoints(endpoints?: ImageModelEndpoint[], fallback?: ImageModelConfig): ImageModelEndpoint[] {
+  const source = endpoints?.length
+    ? endpoints
+    : fallback
+      ? [{ ...fallback, id: 'migrated-image-endpoint', name: '已迁移生图配置', enabled: true, models: fallback.model_name ? [fallback.model_name] : [] }]
+      : createDefaultImageModelEndpoints();
+  const usedIds = new Set<string>();
+  return source.map((endpoint, index) => {
+    const normalized = normalizeImageModelEndpoint(endpoint, index);
+    let id = normalized.id;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${normalized.id}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+    return { ...normalized, id };
+  });
 }
 
 function normalizeImageConcurrencyLimit(value?: number | string): number {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? Math.round(number) : DEFAULT_IMAGE_CONCURRENCY_LIMIT;
-}
-
-function parseImageConcurrencyLimitInput(value: string): number | '' {
-  if (value === '') return '';
-  const number = Number(value);
-  return Number.isFinite(number) ? Math.max(1, Math.round(number)) : '';
 }
 
 const DEFAULT_COMPONENT_CONCURRENCY_LIMIT = 5;
@@ -415,26 +404,26 @@ function componentsFromState(components: SettingsPageState['components']): Compo
   };
 }
 
-function normalizeImageModelProfiles(profiles?: Partial<ImageModelProfiles>): ImageModelProfiles {
-  return imageProviders.reduce((nextProfiles, provider) => ({
-    ...nextProfiles,
-    [provider.value]: normalizeImageModelProfile(provider.value, profiles?.[provider.value]),
-  }), {} as ImageModelProfiles);
-}
-
-function imageProfileFromState(imageModel: SettingsPageState['imageModel']): ImageModelConfig {
+function imageProfileFromEndpoint(imageModel: SettingsPageState['imageModel'] | ImageModelEndpoint): ImageModelConfig {
   return {
     provider: imageModel.provider,
-    base_url: imageModel.provider === 'custom' ? imageModel.base_url || '' : imageProviderDefaults[imageModel.provider].base_url,
+    protocol: imageModel.protocol,
+    base_url: imageModel.base_url || '',
     api_key: imageModel.api_key,
     model_name: imageModel.model_name,
-    image_size: normalizeImageSize(imageModel.provider, imageModel.image_size),
+    image_size: String(imageModel.image_size || '').trim(),
     request_mode: imageModel.request_mode,
     concurrency_limit: normalizeImageConcurrencyLimit(imageModel.concurrency_limit),
-    status: imageModel.status || 'untested',
+    status: 'enabled' in imageModel && imageModel.enabled === false
+      ? 'unavailable'
+      : imageModel.status || 'untested',
     tested_at: imageModel.tested_at || '',
     last_error: imageModel.last_error || '',
   };
+}
+
+function imageEndpointToModel(endpoint: ImageModelEndpoint): SettingsPageState['imageModel'] {
+  return imageProfileFromEndpoint(endpoint);
 }
 
 const imageStatusMeta: Record<ImageModelStatus, { label: string; description: string }> = {
@@ -452,13 +441,31 @@ const imageStatusMeta: Record<ImageModelStatus, { label: string; description: st
   },
 };
 
-function resetImageModelStatus(imageModel: SettingsPageState['imageModel']): SettingsPageState['imageModel'] {
+function resetImageModelStatus<T extends SettingsPageState['imageModel'] | ImageModelEndpoint>(imageModel: T): T {
   return {
     ...imageModel,
     status: 'untested',
     tested_at: '',
     last_error: '',
-  };
+  } as T;
+}
+
+function getImageEndpointRequestSignature(endpoint: ImageModelEndpoint, includeGenerationFields = false) {
+  const fields = [
+    endpoint.provider,
+    endpoint.protocol,
+    endpoint.base_url || '',
+    endpoint.api_key,
+  ];
+  if (includeGenerationFields) {
+    fields.push(
+      endpoint.model_name,
+      endpoint.image_size,
+      endpoint.request_mode,
+      String(endpoint.concurrency_limit),
+    );
+  }
+  return JSON.stringify(fields);
 }
 
 function formatImageTestTime(value?: string) {
@@ -557,6 +564,10 @@ function endpointToTextModel(endpoint: TextModelEndpoint): SettingsPageState['te
     request_mode: endpoint.request_mode,
   };
 }
+
+const initialImageModelEndpoints = createDefaultImageModelEndpoints();
+const initialActiveImageEndpoint = initialImageModelEndpoints[0];
+
 const initialState: SettingsPageState = {
   textModel: {
     provider: 'jinlong',
@@ -565,10 +576,9 @@ const initialState: SettingsPageState = {
   textModelProfiles: createDefaultTextModelProfiles(),
   textModelEndpoints: [createInitialTextModelEndpoint()],
   activeTextModelEndpointId: 'default-text-endpoint',
-  imageModel: {
-    ...imageProviderDefaults.jinlong,
-  },
-  imageModelProfiles: createDefaultImageModelProfiles(),
+  imageModel: imageEndpointToModel(initialActiveImageEndpoint),
+  imageModelEndpoints: initialImageModelEndpoints,
+  activeImageModelEndpointId: initialActiveImageEndpoint.id,
   components: {
     file_parser: {
       provider: 'local',
@@ -593,14 +603,17 @@ interface SettingsPageProps {
 
 function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
   const [state, setState] = useState<SettingsPageState>(initialState);
+  const stateRef = useRef<SettingsPageState>(initialState);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [savedConfig, setSavedConfig] = useState<ClientConfig | null>(null);
   const [textModels, setTextModels] = useState<string[]>([]);
-  const [imageModels, setImageModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState<'text' | 'image' | null>(null);
   const [testingTextModel, setTestingTextModel] = useState(false);
-  const [testingImageModel, setTestingImageModel] = useState(false);
-  const [imageTestPreview, setImageTestPreview] = useState<{ src: string; title: string } | null>(null);
+  const [testingImageEndpointId, setTestingImageEndpointId] = useState('');
+  const [selectedImageEndpointId, setSelectedImageEndpointId] = useState(initialActiveImageEndpoint.id);
+  const [imageEndpointQuery, setImageEndpointQuery] = useState('');
+  const [showImageApiKey, setShowImageApiKey] = useState(false);
+  const [imageTestPreview, setImageTestPreview] = useState<{ endpointId: string; src: string; title: string } | null>(null);
   const [appVersion, setAppVersion] = useState('');
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
   const [updatePercent, setUpdatePercent] = useState(0);
@@ -612,6 +625,30 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
   const [agentSelfCheckResult, setAgentSelfCheckResult] = useState<AgentSelfCheckResult | null>(null);
   const [exportingAgentSelfCheckReport, setExportingAgentSelfCheckReport] = useState(false);
   const { showToast } = useToast();
+  const selectedImageEndpoint = useMemo(
+    () => state.imageModelEndpoints.find((endpoint) => endpoint.id === selectedImageEndpointId)
+      || state.imageModelEndpoints.find((endpoint) => endpoint.id === state.activeImageModelEndpointId)
+      || state.imageModelEndpoints[0],
+    [selectedImageEndpointId, state.activeImageModelEndpointId, state.imageModelEndpoints],
+  );
+  const filteredImageEndpoints = useMemo(() => {
+    const query = imageEndpointQuery.trim().toLowerCase();
+    if (!query) return state.imageModelEndpoints;
+    return state.imageModelEndpoints.filter((endpoint) => (
+      `${endpoint.name} ${endpoint.provider} ${endpoint.base_url} ${endpoint.model_name}`.toLowerCase().includes(query)
+    ));
+  }, [imageEndpointQuery, state.imageModelEndpoints]);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const commitSettingsState = (updater: (current: SettingsPageState) => SettingsPageState) => {
+    const nextState = updater(stateRef.current);
+    stateRef.current = nextState;
+    setState(nextState);
+    return nextState;
+  };
 
   useEffect(() => {
     void loadTextConfig();
@@ -643,6 +680,17 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     return () => { unsubs.forEach((unsub) => unsub()); };
   }, []);
 
+  useEffect(() => {
+    if (!state.imageModelEndpoints.some((endpoint) => endpoint.id === selectedImageEndpointId)) {
+      setSelectedImageEndpointId(
+        state.imageModelEndpoints.find((endpoint) => endpoint.id === state.activeImageModelEndpointId)?.id
+        || state.imageModelEndpoints[0]?.id
+        || '',
+      );
+      setShowImageApiKey(false);
+    }
+  }, [selectedImageEndpointId, state.activeImageModelEndpointId, state.imageModelEndpoints]);
+
   const loadTextConfig = async () => {
     try {
       const config = await window.citichic?.config.load();
@@ -671,9 +719,12 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
         : textModelEndpoints[0].id;
       const activeTextEndpoint = textModelEndpoints.find((endpoint) => endpoint.id === activeTextModelEndpointId) || textModelEndpoints[0];
       const activeTextProfile = endpointToTextModel(activeTextEndpoint);
-      const imageModelProfiles = normalizeImageModelProfiles(config.image_model_profiles);
-      const activeImageProfile = normalizeImageModelProfile(config.image_model.provider, config.image_model);
-      imageModelProfiles[activeImageProfile.provider] = activeImageProfile;
+      const imageModelEndpoints = normalizeImageModelEndpoints(config.image_model_endpoints, config.image_model);
+      const activeImageModelEndpointId = imageModelEndpoints.some((endpoint) => endpoint.id === config.active_image_model_endpoint_id)
+        ? config.active_image_model_endpoint_id
+        : (imageModelEndpoints.find((endpoint) => endpoint.enabled) || imageModelEndpoints[0]).id;
+      const activeImageEndpoint = imageModelEndpoints.find((endpoint) => endpoint.id === activeImageModelEndpointId)
+        || imageModelEndpoints[0];
 
       setState((prev) => ({
         ...prev,
@@ -681,8 +732,9 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
         textModelProfiles,
         textModelEndpoints,
         activeTextModelEndpointId,
-        imageModel: activeImageProfile,
-        imageModelProfiles,
+        imageModel: imageEndpointToModel(activeImageEndpoint),
+        imageModelEndpoints,
+        activeImageModelEndpointId,
         components: normalizeComponentsState(config.components),
         agentModeScenarios: normalizeAgentModeScenarios(config.agent_mode_scenarios),
         general: {
@@ -693,6 +745,7 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
           gpu_hardware_acceleration_configured: Boolean(config.gpu_hardware_acceleration_configured),
         },
       }));
+      setSelectedImageEndpointId(activeImageModelEndpointId);
       setSavedConfig(config);
       onDeveloperModeChange?.(Boolean(config.developer_mode));
     } catch (error) {
@@ -701,19 +754,19 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     }
   };
 
-  const getCurrentTextModelProfiles = (): TextModelProfiles => ({
-    ...state.textModelProfiles,
-    [state.textModel.provider]: textProfileFromState(state.textModel),
+  const getCurrentTextModelProfiles = (sourceState: SettingsPageState = state): TextModelProfiles => ({
+    ...sourceState.textModelProfiles,
+    [sourceState.textModel.provider]: textProfileFromState(sourceState.textModel),
   });
 
-  const getCurrentImageModelProfiles = (): ImageModelProfiles => ({
-    ...state.imageModelProfiles,
-    [state.imageModel.provider]: imageProfileFromState(state.imageModel),
-  });
-
-  const createClientConfig = (textOverrides?: { endpoints?: TextModelEndpoint[]; activeEndpointId?: string }): ClientConfig => {
-    const textModelEndpoints = textOverrides?.endpoints || state.textModelEndpoints;
-    const activeTextModelEndpointId = textOverrides?.activeEndpointId || state.activeTextModelEndpointId;
+  const createClientConfig = (
+    textOverrides?: { endpoints?: TextModelEndpoint[]; activeEndpointId?: string },
+    imageOverrides?: { endpoints?: ImageModelEndpoint[]; activeEndpointId?: string },
+    stateOverride?: SettingsPageState,
+  ): ClientConfig => {
+    const sourceState = stateOverride || state;
+    const textModelEndpoints = textOverrides?.endpoints || sourceState.textModelEndpoints;
+    const activeTextModelEndpointId = textOverrides?.activeEndpointId || sourceState.activeTextModelEndpointId;
     const activeEndpoint = textModelEndpoints.find((endpoint) => endpoint.id === activeTextModelEndpointId)
       || textModelEndpoints.find((endpoint) => endpoint.enabled)
       || textModelEndpoints[0]
@@ -730,11 +783,16 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       request_mode: activeEndpoint.request_mode,
     };
     const textModelProfiles = {
-      ...getCurrentTextModelProfiles(),
+      ...getCurrentTextModelProfiles(sourceState),
       [activeEndpoint.provider]: activeTextProfile,
     };
-    const imageModelProfiles = getCurrentImageModelProfiles();
-    const activeImageProfile = imageModelProfiles[state.imageModel.provider];
+    const imageModelEndpoints = imageOverrides?.endpoints || sourceState.imageModelEndpoints;
+    const requestedImageEndpointId = imageOverrides?.activeEndpointId || sourceState.activeImageModelEndpointId;
+    const activeImageEndpoint = imageModelEndpoints.find((endpoint) => endpoint.id === requestedImageEndpointId)
+      || imageModelEndpoints.find((endpoint) => endpoint.enabled)
+      || imageModelEndpoints[0]
+      || createImageEndpointFromTemplate(imageProviderTemplates[imageProviderTemplates.length - 1], 1);
+    const activeImageProfile = imageProfileFromEndpoint(activeImageEndpoint);
 
     return {
       text_model_provider: activeEndpoint.provider,
@@ -749,14 +807,15 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       concurrency_limit: activeTextProfile.concurrency_limit,
       request_mode: activeTextProfile.request_mode,
       image_model: activeImageProfile,
-      image_model_profiles: imageModelProfiles,
-      components: componentsFromState(state.components),
-      agent_mode_scenarios: state.agentModeScenarios,
+      image_model_endpoints: imageModelEndpoints,
+      active_image_model_endpoint_id: activeImageEndpoint.id,
+      components: componentsFromState(sourceState.components),
+      agent_mode_scenarios: sourceState.agentModeScenarios,
       update_channel: 'github',
-      gpu_hardware_acceleration_enabled: state.general.gpu_hardware_acceleration_enabled,
-      gpu_hardware_acceleration_configured: state.general.gpu_hardware_acceleration_configured,
-      developer_mode: state.general.developer_mode,
-      developer_token_stats_auto_open: state.general.developer_token_stats_auto_open,
+      gpu_hardware_acceleration_enabled: sourceState.general.gpu_hardware_acceleration_enabled,
+      gpu_hardware_acceleration_configured: sourceState.general.gpu_hardware_acceleration_configured,
+      developer_mode: sourceState.general.developer_mode,
+      developer_token_stats_auto_open: sourceState.general.developer_token_stats_auto_open,
     };
   };
 
@@ -818,37 +877,103 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     }
   };
 
-  const updateImageModelConfig = (partial: Partial<Omit<SettingsPageState['imageModel'], 'provider'>>, options: { clearModels?: boolean } = {}) => {
-    if (options.clearModels) {
-      setImageModels([]);
+  const updateImageEndpoint = (
+    endpointId: string,
+    partial: Partial<ImageModelEndpoint>,
+    options: { resetStatus?: boolean; clearModels?: boolean } = {},
+  ) => {
+    commitSettingsState((prev) => {
+      const imageModelEndpoints = prev.imageModelEndpoints.map((endpoint) => {
+        if (endpoint.id !== endpointId) return endpoint;
+        const nextEndpoint = { ...endpoint, ...partial };
+        if (options.clearModels) {
+          nextEndpoint.models = nextEndpoint.model_name ? [nextEndpoint.model_name] : [];
+        }
+        return options.resetStatus === false ? nextEndpoint : resetImageModelStatus(nextEndpoint);
+      });
+      const activeEndpoint = imageModelEndpoints.find((endpoint) => endpoint.id === prev.activeImageModelEndpointId && endpoint.enabled)
+        || imageModelEndpoints.find((endpoint) => endpoint.enabled)
+        || imageModelEndpoints.find((endpoint) => endpoint.id === prev.activeImageModelEndpointId)
+        || imageModelEndpoints[0];
+      return {
+        ...prev,
+        imageModelEndpoints,
+        activeImageModelEndpointId: activeEndpoint.id,
+        imageModel: imageEndpointToModel(activeEndpoint),
+      };
+    });
+    if (options.resetStatus !== false) {
+      setImageTestPreview((preview) => preview?.endpointId === endpointId ? null : preview);
     }
-
-    setState((prev) => ({
-      ...prev,
-      ...(() => {
-        const imageModel = resetImageModelStatus({ ...prev.imageModel, ...partial });
-        return {
-          imageModel,
-          imageModelProfiles: {
-            ...prev.imageModelProfiles,
-            [prev.imageModel.provider]: imageProfileFromState(imageModel),
-          },
-        };
-      })(),
-    }));
   };
 
-  const updateImageModelProvider = (provider: ImageModelProvider) => {
-    setImageModels([]);
-    setImageTestPreview(null);
-    setState((prev) => ({
+  const addImageEndpoint = () => {
+    const endpoint = createImageEndpointFromTemplate(
+      imageProviderTemplates[imageProviderTemplates.length - 1],
+      stateRef.current.imageModelEndpoints.length + 1,
+    );
+    commitSettingsState((prev) => ({
       ...prev,
-      imageModelProfiles: {
-        ...prev.imageModelProfiles,
-        [prev.imageModel.provider]: imageProfileFromState(prev.imageModel),
-      },
-      imageModel: normalizeImageModelProfile(provider, prev.imageModelProfiles[provider]),
+      imageModelEndpoints: [...prev.imageModelEndpoints, endpoint],
     }));
+    setSelectedImageEndpointId(endpoint.id);
+    setShowImageApiKey(false);
+    setImageTestPreview(null);
+  };
+
+  const duplicateImageEndpoint = () => {
+    if (!selectedImageEndpoint) return;
+    const endpoint: ImageModelEndpoint = {
+      ...selectedImageEndpoint,
+      id: createImageEndpointId(),
+      name: `${selectedImageEndpoint.name} 副本`,
+      api_key: '',
+      models: [...selectedImageEndpoint.models],
+      status: 'untested',
+      tested_at: '',
+      last_error: '',
+    };
+    commitSettingsState((prev) => ({
+      ...prev,
+      imageModelEndpoints: [...prev.imageModelEndpoints, endpoint],
+    }));
+    setSelectedImageEndpointId(endpoint.id);
+    setShowImageApiKey(false);
+    setImageTestPreview(null);
+  };
+
+  const deleteImageEndpoint = () => {
+    if (!selectedImageEndpoint || stateRef.current.imageModelEndpoints.length <= 1) return;
+    commitSettingsState((prev) => {
+      const imageModelEndpoints = prev.imageModelEndpoints.filter((endpoint) => endpoint.id !== selectedImageEndpoint.id);
+      const activeEndpoint = imageModelEndpoints.find((endpoint) => endpoint.id === prev.activeImageModelEndpointId)
+        || imageModelEndpoints.find((endpoint) => endpoint.enabled)
+        || imageModelEndpoints[0];
+      setSelectedImageEndpointId(activeEndpoint.id);
+      return {
+        ...prev,
+        imageModelEndpoints,
+        activeImageModelEndpointId: activeEndpoint.id,
+        imageModel: imageEndpointToModel(activeEndpoint),
+      };
+    });
+    setShowImageApiKey(false);
+    setImageTestPreview(null);
+  };
+
+  const applyImageProviderTemplate = (templateValue: string) => {
+    if (!selectedImageEndpoint) return;
+    const template = imageProviderTemplates.find((item) => item.value === templateValue);
+    if (!template) return;
+    updateImageEndpoint(selectedImageEndpoint.id, {
+      provider: template.provider,
+      protocol: template.protocol,
+      base_url: template.baseUrl,
+      model_name: template.model,
+      models: template.model ? [template.model] : [],
+      image_size: template.size,
+      request_mode: template.requestMode,
+    });
   };
 
   const saveClientConfig = async (config: ClientConfig) => {
@@ -1013,10 +1138,11 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     }
   };
 
-  const openImageProviderApiKeyPage = async () => {
-    const url = imageProviderApiKeyUrls[state.imageModel.provider];
+  const openImageProviderApiKeyPage = async (endpointId: string) => {
+    const endpoint = state.imageModelEndpoints.find((item) => item.id === endpointId);
+    const url = imageProviderTemplates.find((template) => template.provider === endpoint?.provider)?.apiKeyUrl;
     if (!url) {
-      showToast('自定义生图服务没有预置 API Key 获取页面', 'info');
+      showToast('当前生图服务没有预置 API Key 获取页面', 'info');
       return;
     }
 
@@ -1147,77 +1273,118 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     await saveClientConfig(createClientConfig());
   };
 
-  const testImageConfig = async () => {
+  const activateImageEndpoint = async (endpointId: string) => {
+    const endpoint = state.imageModelEndpoints.find((item) => item.id === endpointId);
+    if (!endpoint) return;
+    if (!endpoint.enabled) {
+      showToast('请先启用该生图配置', 'info');
+      return;
+    }
+    if (!(endpoint.base_url || '').trim() || !endpoint.api_key.trim() || !endpoint.model_name.trim()) {
+      showToast('请先完整填写 Base URL、API Key 和模型 ID', 'info');
+      return;
+    }
+
+    const config = createClientConfig(undefined, { activeEndpointId: endpointId });
+    const saved = await saveClientConfig(config);
+    if (!saved) return;
+
+    setState((prev) => ({
+      ...prev,
+      activeImageModelEndpointId: endpointId,
+      imageModel: imageEndpointToModel(endpoint),
+    }));
+    showToast(`已切换到“${endpoint.name}”`, 'success');
+  };
+
+  const testImageConfig = async (endpointId: string) => {
+    const requestState = stateRef.current;
+    const endpoint = requestState.imageModelEndpoints.find((item) => item.id === endpointId);
+    if (!endpoint) return;
+    const requestSignature = getImageEndpointRequestSignature(endpoint, true);
+
     try {
-      setTestingImageModel(true);
-      const config = createClientConfig();
+      setTestingImageEndpointId(endpointId);
+      const config = createClientConfig(undefined, { activeEndpointId: endpointId }, requestState);
       const result = await window.citichic?.ai.testImageModel(config);
       if (!result?.success) {
         throw new Error(result?.message || '生图模型测试失败');
       }
-      const testedImageModel: ImageModelConfig = {
-        ...config.image_model,
+      const latestState = stateRef.current;
+      const latestEndpoint = latestState.imageModelEndpoints.find((item) => item.id === endpointId);
+      if (!latestEndpoint || getImageEndpointRequestSignature(latestEndpoint, true) !== requestSignature) {
+        showToast('配置已在测试期间发生变化，本次结果未写入，请重新测试', 'info');
+        return;
+      }
+      const testedEndpoint: ImageModelEndpoint = {
+        ...latestEndpoint,
         status: 'available',
         tested_at: new Date().toISOString(),
         last_error: '',
       };
-      const testedConfig: ClientConfig = {
-        ...config,
-        image_model: testedImageModel,
-        image_model_profiles: {
-          ...config.image_model_profiles,
-          [testedImageModel.provider]: testedImageModel,
-        },
+      const testedEndpoints = latestState.imageModelEndpoints.map((item) => item.id === endpointId ? testedEndpoint : item);
+      const testedState: SettingsPageState = {
+        ...latestState,
+        imageModelEndpoints: testedEndpoints,
+        imageModel: endpointId === latestState.activeImageModelEndpointId
+          ? imageEndpointToModel(testedEndpoint)
+          : latestState.imageModel,
       };
-      await window.citichic?.config.save(testedConfig);
-      setState((prev) => ({
-        ...prev,
-        imageModel: testedConfig.image_model,
-        imageModelProfiles: {
-          ...prev.imageModelProfiles,
-          [testedConfig.image_model.provider]: imageProfileFromState(testedConfig.image_model),
-        },
-      }));
+      stateRef.current = testedState;
+      setState(testedState);
+      const testedConfig = createClientConfig(undefined, {
+        endpoints: testedEndpoints,
+        activeEndpointId: testedState.activeImageModelEndpointId,
+      }, testedState);
+      const saveResult = await window.citichic?.config.save(testedConfig);
+      if (!saveResult?.success) {
+        throw new Error(saveResult?.message || '生图测试结果保存失败');
+      }
       setSavedConfig(testedConfig);
       trackConfigUsage({}, testedConfig);
       const previewSrc = result?.image_url || (result?.image_data ? `data:${result.mime_type || 'image/png'};base64,${result.image_data}` : '');
 
       if (previewSrc) {
-        setImageTestPreview({ src: previewSrc, title: `${imageProviderLabels[state.imageModel.provider]} 测试图片` });
+        setImageTestPreview({ endpointId, src: previewSrc, title: `${testedEndpoint.name || testedEndpoint.provider} 测试图片` });
       }
 
       showToast(result?.message || '生图模型测试成功', result?.success ? 'success' : 'error');
     } catch (error) {
       const message = error instanceof Error ? error.message : '生图模型测试失败';
-      const config = createClientConfig();
-      const failedImageModel: ImageModelConfig = {
-        ...config.image_model,
+      const latestState = stateRef.current;
+      const latestEndpoint = latestState.imageModelEndpoints.find((item) => item.id === endpointId);
+      if (!latestEndpoint || getImageEndpointRequestSignature(latestEndpoint, true) !== requestSignature) {
+        showToast('配置已在测试期间发生变化，本次失败结果未写入，请重新测试', 'info');
+        return;
+      }
+      const failedEndpoint: ImageModelEndpoint = {
+        ...latestEndpoint,
         status: 'unavailable',
         tested_at: new Date().toISOString(),
         last_error: message,
       };
-      const failedConfig: ClientConfig = {
-        ...config,
-        image_model: failedImageModel,
-        image_model_profiles: {
-          ...config.image_model_profiles,
-          [failedImageModel.provider]: failedImageModel,
-        },
+      const failedEndpoints = latestState.imageModelEndpoints.map((item) => item.id === endpointId ? failedEndpoint : item);
+      const failedState: SettingsPageState = {
+        ...latestState,
+        imageModelEndpoints: failedEndpoints,
+        imageModel: endpointId === latestState.activeImageModelEndpointId
+          ? imageEndpointToModel(failedEndpoint)
+          : latestState.imageModel,
       };
-      await window.citichic?.config.save(failedConfig).catch(() => undefined);
-      setState((prev) => ({
-        ...prev,
-        imageModel: failedConfig.image_model,
-        imageModelProfiles: {
-          ...prev.imageModelProfiles,
-          [failedConfig.image_model.provider]: imageProfileFromState(failedConfig.image_model),
-        },
-      }));
-      setSavedConfig(failedConfig);
-      trackConfigUsage({}, failedConfig);
+      stateRef.current = failedState;
+      setState(failedState);
+      const failedConfig = createClientConfig(undefined, {
+        endpoints: failedEndpoints,
+        activeEndpointId: failedState.activeImageModelEndpointId,
+      }, failedState);
+      const saveResult = await window.citichic?.config.save(failedConfig).catch(() => null);
+      if (saveResult?.success) {
+        setSavedConfig(failedConfig);
+        trackConfigUsage({}, failedConfig);
+      }
       showToast(message, 'error');
     } finally {
-      setTestingImageModel(false);
+      setTestingImageEndpointId('');
     }
   };
 
@@ -1285,89 +1452,70 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     }
   };
 
-  const fetchImageModels = async () => {
+  const fetchImageModels = async (endpointId: string) => {
+    const requestState = stateRef.current;
+    const endpoint = requestState.imageModelEndpoints.find((item) => item.id === endpointId);
+    if (!endpoint) return;
+    const requestSignature = getImageEndpointRequestSignature(endpoint);
+
     try {
       setLoadingModels('image');
-      if (state.imageModel.provider === 'jinlong' || state.imageModel.provider === 'volcengine' || state.imageModel.provider === 'agnes' || state.imageModel.provider === 'custom') {
-        const providerLabel = imageProviderLabels[state.imageModel.provider];
-        const baseUrl = state.imageModel.provider === 'custom'
-          ? state.imageModel.base_url || ''
-          : state.imageModel.base_url || imageProviderDefaults[state.imageModel.provider].base_url || '';
-
-        if (!state.imageModel.api_key.trim()) {
-          setImageModels([]);
-          showToast(`请先填写${providerLabel} API Key`, 'info');
-          return;
-        }
-
-        if (!baseUrl.trim()) {
-          setImageModels([]);
-          showToast(`请先填写${providerLabel} Base URL`, 'info');
-          return;
-        }
-
-        const config = createClientConfig();
-        const result = await window.citichic?.config.listModels({
-          ...config,
-          api_key: state.imageModel.api_key,
-          base_url: baseUrl,
-          model_name: state.imageModel.model_name,
-        });
-        const models = result?.models || [];
-        setImageModels(models);
-        if (result?.success && models.length > 0) {
-          setState((prev) => ({
-            ...prev,
-            ...(() => {
-              const imageModel = models.includes(prev.imageModel.model_name)
-                ? prev.imageModel
-                : resetImageModelStatus({ ...prev.imageModel, model_name: models[0] });
-              return {
-                imageModel,
-                imageModelProfiles: {
-                  ...prev.imageModelProfiles,
-                  [prev.imageModel.provider]: imageProfileFromState(imageModel),
-                },
-              };
-            })(),
-          }));
-        }
-        if (result?.success) {
-          showToast(result?.message || `获取到 ${models.length} 个${providerLabel}模型`, 'success');
-        } else {
-          showToast(result?.message || `获取${providerLabel}模型失败`, 'error');
-        }
+      if (!endpoint.api_key.trim()) {
+        showToast(`请先填写“${endpoint.name}”的 API Key`, 'info');
+        return;
+      }
+      if (!(endpoint.base_url || '').trim()) {
+        showToast(`请先填写“${endpoint.name}”的 Base URL`, 'info');
         return;
       }
 
-      if (state.imageModel.provider === 'google-ai-studio') {
-        const models = [
-          'gemini-3.1-flash-image-preview',
-          'gemini-3-pro-image-preview',
-          'gemini-2.5-flash-image',
-        ];
-        setImageModels(models);
-        setState((prev) => ({
-          ...prev,
-          ...(() => {
-            const imageModel = models.includes(prev.imageModel.model_name)
-              ? prev.imageModel
-              : resetImageModelStatus({ ...prev.imageModel, model_name: models[0] });
-            return {
-              imageModel,
-              imageModelProfiles: {
-                ...prev.imageModelProfiles,
-                [prev.imageModel.provider]: imageProfileFromState(imageModel),
-              },
-            };
-          })(),
-        }));
-        showToast('已载入 Google AI Studio 生图模型', 'success');
+      const config = createClientConfig(undefined, { activeEndpointId: endpointId }, requestState);
+      const result = await window.citichic?.config.listModels({
+        ...config,
+        model_list_scope: 'image',
+        image_model: imageProfileFromEndpoint(endpoint),
+      });
+      const fetchedModels = result?.models || [];
+      if (!result?.success) {
+        showToast(result?.message || `获取“${endpoint.name}”模型失败`, 'error');
         return;
       }
 
-      setImageModels([]);
-      showToast('该服务商模型列表接口暂未接入。');
+      const latestState = stateRef.current;
+      const latestEndpoint = latestState.imageModelEndpoints.find((item) => item.id === endpointId);
+      if (!latestEndpoint || getImageEndpointRequestSignature(latestEndpoint) !== requestSignature) {
+        showToast('配置已在拉取期间发生变化，本次模型列表未写入，请重新拉取', 'info');
+        return;
+      }
+      const models = [...new Set([...latestEndpoint.models, ...fetchedModels].map((model) => model.trim()).filter(Boolean))];
+      const updatedEndpoint = resetImageModelStatus({
+        ...latestEndpoint,
+        models,
+        model_name: models.includes(latestEndpoint.model_name) ? latestEndpoint.model_name : (models[0] || latestEndpoint.model_name),
+      });
+      const updatedEndpoints = latestState.imageModelEndpoints.map((item) => item.id === endpointId ? updatedEndpoint : item);
+      const updatedState: SettingsPageState = {
+        ...latestState,
+        imageModelEndpoints: updatedEndpoints,
+        imageModel: endpointId === latestState.activeImageModelEndpointId
+          ? imageEndpointToModel(updatedEndpoint)
+          : latestState.imageModel,
+      };
+      stateRef.current = updatedState;
+      setState(updatedState);
+      const updatedConfig = createClientConfig(undefined, {
+        endpoints: updatedEndpoints,
+        activeEndpointId: updatedState.activeImageModelEndpointId,
+      }, updatedState);
+      const saveResult = await window.citichic?.config.save(updatedConfig);
+      if (!saveResult?.success) {
+        throw new Error(saveResult?.message || '生图模型列表保存失败');
+      }
+      setSavedConfig(updatedConfig);
+      trackConfigUsage({}, updatedConfig);
+      showToast(result.message || `获取到 ${fetchedModels.length} 个模型`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '获取生图模型失败', 'error');
     } finally {
       setLoadingModels(null);
     }
@@ -1404,11 +1552,11 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
 
     if (activeTab === 'image-model') {
       return JSON.stringify({
-        provider: state.imageModel.provider,
-        profiles: getCurrentImageModelProfiles(),
+        activeEndpointId: state.activeImageModelEndpointId,
+        endpoints: state.imageModelEndpoints,
       }) !== JSON.stringify({
-        provider: savedConfig.image_model.provider,
-        profiles: normalizeImageModelProfiles(savedConfig.image_model_profiles),
+        activeEndpointId: savedConfig.active_image_model_endpoint_id,
+        endpoints: savedConfig.image_model_endpoints,
       });
     }
 
@@ -1506,10 +1654,10 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
   const canSaveActiveTab = activeTab === 'general' || activeTab === 'text-model' || activeTab === 'image-model' || activeTab === 'components' || activeTab === 'agent';
   const activeTabDirty = isActiveTabDirty();
   const currentTextProviderDefault = textProviderDefaults[state.textModel.provider];
-  const imageModelStatus: ImageModelStatus = state.imageModel.status || 'untested';
+  const imageModelStatus: ImageModelStatus = selectedImageEndpoint?.status || 'untested';
   const currentImageStatus = imageStatusMeta[imageModelStatus];
   const currentAgentSelfCheckStatus = agentSelfCheckStatusMeta[agentSelfCheckStatus];
-  const imageTestTime = formatImageTestTime(state.imageModel.tested_at);
+  const imageTestTime = formatImageTestTime(selectedImageEndpoint?.tested_at);
   const settingsToolbarGroups: FloatingToolbarGroup[] = canSaveActiveTab
     ? [
         {
@@ -1697,155 +1845,286 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       )}
 
       {activeTab === 'image-model' && (
-        <section className="settings-page-section">
-          <div className="settings-section-title">
-            <span />
-            <strong>生图模型配置</strong>
-          </div>
-          <div className={`image-model-status is-${imageModelStatus}`}>
-            <div>
-              <strong>接口状态：{currentImageStatus.label}</strong>
-              <span>{currentImageStatus.description}</span>
-              {imageTestTime && <small>最近测试：{imageTestTime}</small>}
-              {imageModelStatus === 'unavailable' && state.imageModel.last_error && <small>失败原因：{state.imageModel.last_error}</small>}
-            </div>
-            <em>{currentImageStatus.label}</em>
-          </div>
-          <div className="settings-list">
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>服务提供商</strong>
-                <span>各家生图接口不统一，先选择服务商再配置模型</span>
-              </div>
-              <select
-                value={state.imageModel.provider}
-                onChange={(event) => {
-                  const provider = event.target.value as ImageModelProvider;
-                  updateImageModelProvider(provider);
-                }}
-              >
-                {imageProviders.map((provider) => (
-                  <option value={provider.value} key={provider.value}>{provider.label}</option>
-                ))}
-              </select>
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>Base URL</strong>
-                <span>{getImageBaseUrlDescription(state.imageModel.provider)}</span>
+        selectedImageEndpoint && (
+          <div className="model-switch-shell">
+            <aside className="model-switch-sidebar">
+              <div className="model-switch-sidebar-head">
+                <div>
+                  <strong>生图 API 配置</strong>
+                  <span>{state.imageModelEndpoints.length} 个本地配置</span>
+                </div>
+                <button type="button" className="model-icon-button" title="新增生图配置" onClick={addImageEndpoint}>+</button>
               </div>
               <input
-                type="text"
-                value={state.imageModel.base_url || ''}
-                placeholder={state.imageModel.provider === 'custom' ? 'https://api.example.com/v1' : imageProviderDefaults[state.imageModel.provider].base_url}
-                onChange={(event) => updateImageModelConfig({ base_url: event.target.value }, { clearModels: true })}
-                disabled={state.imageModel.provider !== 'custom'}
+                className="model-switch-search"
+                value={imageEndpointQuery}
+                onChange={(event) => setImageEndpointQuery(event.target.value)}
+                placeholder="搜索名称、厂商或地址"
               />
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>API Key</strong>
-                <span>{getImageApiKeyDescription(state.imageModel.provider)}</span>
-              </div>
-              <InputWithAction
-                type="password"
-                value={state.imageModel.api_key}
-                placeholder="请输入生图服务 API Key"
-                onChange={(event) => updateImageModelConfig({ api_key: event.target.value }, { clearModels: true })}
-                actionLabel="获取"
-                actionTitle="打开当前生图服务商的 API Key 获取页面"
-                onAction={() => { void openImageProviderApiKeyPage(); }}
-              />
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>模型名称</strong>
-                <span>{getImageModelDescription(state.imageModel.provider)}</span>
-              </div>
-              <div className="settings-control-with-action">
-                {imageModels.length > 0 ? (
-                  <select
-                    value={state.imageModel.model_name}
-                    onChange={(event) => updateImageModelConfig({ model_name: event.target.value })}
+              <div className="model-switch-list">
+                {filteredImageEndpoints.map((endpoint) => (
+                  <button
+                    type="button"
+                    key={endpoint.id}
+                    className={`model-switch-item ${endpoint.id === selectedImageEndpoint.id ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setSelectedImageEndpointId(endpoint.id);
+                      setShowImageApiKey(false);
+                    }}
                   >
-                    {imageModels.map((model) => <option value={model} key={model}>{model}</option>)}
-                  </select>
-                ) : (
+                    <span className={`model-switch-health ${endpoint.enabled && endpoint.status === 'available' ? 'is-ready' : ''}`} />
+                    <span className="model-switch-item-copy">
+                      <strong>{endpoint.name}</strong>
+                      <small>{endpoint.model_name || '未选择模型'}</small>
+                    </span>
+                    {endpoint.id === state.activeImageModelEndpointId && <em>当前</em>}
+                  </button>
+                ))}
+              </div>
+              <p className="model-switch-local-note">每位使用者自行填写服务地址和密钥。配置仅保存在本机，不会写入安装包或共享给其他用户。</p>
+            </aside>
+
+            <section className="model-switch-editor">
+              <header className="model-switch-editor-head">
+                <div>
+                  <span className="model-switch-kicker">当前编辑</span>
                   <input
-                    type="text"
-                    value={state.imageModel.model_name}
-                    placeholder={getImageModelPlaceholder(state.imageModel.provider)}
-                    onChange={(event) => updateImageModelConfig({ model_name: event.target.value })}
+                    className="model-switch-title-input"
+                    value={selectedImageEndpoint.name}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { name: event.target.value }, { resetStatus: false })}
+                    aria-label="生图配置名称"
                   />
-                )}
-                <button
-                  type="button"
-                  className="inline-action"
-                  onClick={fetchImageModels}
-                  disabled={loadingModels === 'image'}
-                >
-                  {loadingModels === 'image' && <span className="inline-spinner" aria-hidden="true" />}
-                  {loadingModels === 'image' ? '获取中' : '获取'}
-                </button>
-                <button type="button" className="inline-action" onClick={testImageConfig} disabled={testingImageModel}>
-                  {testingImageModel && <span className="inline-spinner" aria-hidden="true" />}
-                  {testingImageModel ? '测试中' : '测试'}
-                </button>
+                  <p>
+                    {imageProtocolOptions.find((option) => option.value === selectedImageEndpoint.protocol)?.label || selectedImageEndpoint.protocol}
+                    {' · '}
+                    {selectedImageEndpoint.models.length} 个候选模型
+                  </p>
+                </div>
+                <div className="model-switch-actions">
+                  <button type="button" onClick={duplicateImageEndpoint}>复制</button>
+                  <button type="button" onClick={deleteImageEndpoint} disabled={state.imageModelEndpoints.length <= 1}>删除</button>
+                  <button
+                    type="button"
+                    onClick={() => { void testImageConfig(selectedImageEndpoint.id); }}
+                    disabled={Boolean(testingImageEndpointId)}
+                  >
+                    {testingImageEndpointId === selectedImageEndpoint.id ? '测试中' : '测试连接'}
+                  </button>
+                  <button
+                    type="button"
+                    className="is-primary"
+                    onClick={() => { void activateImageEndpoint(selectedImageEndpoint.id); }}
+                    disabled={selectedImageEndpoint.id === state.activeImageModelEndpointId || !selectedImageEndpoint.enabled}
+                  >
+                    设为当前
+                  </button>
+                </div>
+              </header>
+
+              <div className="model-switch-statusbar">
+                <span><i className={selectedImageEndpoint.enabled ? 'is-on' : ''} />{selectedImageEndpoint.enabled ? '配置已启用' : '配置已停用'}</span>
+                <span>{selectedImageEndpoint.base_url || '尚未填写 Base URL'}</span>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={selectedImageEndpoint.enabled}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { enabled: event.target.checked }, { resetStatus: false })}
+                  />
+                  启用
+                </label>
               </div>
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>图片尺寸</strong>
-                <span>{state.imageModel.provider === 'google-ai-studio' ? '使用 Google AI Studio 官方 imageSize 枚举' : '使用 OpenAI Image API 官方常用尺寸枚举'}</span>
+
+              <div className={`image-model-status is-${imageModelStatus}`}>
+                <div>
+                  <strong>接口状态：{currentImageStatus.label}</strong>
+                  <span>{currentImageStatus.description}</span>
+                  {imageTestTime && <small>最近测试：{imageTestTime}</small>}
+                  {imageModelStatus === 'unavailable' && selectedImageEndpoint.last_error && <small>失败原因：{selectedImageEndpoint.last_error}</small>}
+                </div>
+                <em>{currentImageStatus.label}</em>
               </div>
-              <select
-                value={normalizeImageSize(state.imageModel.provider, state.imageModel.image_size)}
-                onChange={(event) => updateImageModelConfig({ image_size: event.target.value as ImageModelSize })}
-              >
-                {getImageSizeOptions(state.imageModel.provider).map((option) => (
-                  <option value={option.value} key={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>并发上限</strong>
-                <span>全局生图 AI 请求同时执行的最大数量，超出后自动排队</span>
+
+              <div className="model-switch-form-grid">
+                <label>
+                  <span>厂商模板</span>
+                  <select
+                    value=""
+                    onChange={(event) => {
+                      if (event.target.value) applyImageProviderTemplate(event.target.value);
+                    }}
+                  >
+                    <option value="">选择后仅预填字段</option>
+                    {imageProviderTemplates.map((template) => <option key={template.value} value={template.value}>{template.label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>请求协议</span>
+                  <select
+                    value={selectedImageEndpoint.protocol}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { protocol: event.target.value as ImageModelProtocol })}
+                  >
+                    {imageProtocolOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>服务商标识</span>
+                  <input
+                    value={selectedImageEndpoint.provider}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { provider: event.target.value as ImageModelProvider })}
+                    placeholder="任意自定义名称"
+                  />
+                </label>
+                <label>
+                  <span>图片尺寸</span>
+                  <input
+                    value={selectedImageEndpoint.image_size}
+                    list="recommended-image-sizes"
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { image_size: event.target.value })}
+                    placeholder="例如 1024x1024 或 2K"
+                  />
+                  <datalist id="recommended-image-sizes">
+                    {recommendedImageSizes.map((size) => <option key={size} value={size} />)}
+                  </datalist>
+                </label>
+                <label className="is-wide">
+                  <span>Base URL</span>
+                  <input
+                    value={selectedImageEndpoint.base_url || ''}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { base_url: event.target.value })}
+                    placeholder="https://api.example.com/v1"
+                  />
+                </label>
+                <label className="is-wide">
+                  <span>API Key</span>
+                  <div className="model-switch-secret-control">
+                    <input
+                      type={showImageApiKey ? 'text' : 'password'}
+                      value={selectedImageEndpoint.api_key}
+                      onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { api_key: event.target.value })}
+                      placeholder="由当前使用者自行填写"
+                      autoComplete="off"
+                    />
+                    <button type="button" onClick={() => setShowImageApiKey((value) => !value)}>{showImageApiKey ? '隐藏' : '显示'}</button>
+                    <button type="button" onClick={() => { void openImageProviderApiKeyPage(selectedImageEndpoint.id); }}>获取</button>
+                  </div>
+                </label>
+                <label className="is-wide">
+                  <span>当前模型 ID</span>
+                  <input
+                    value={selectedImageEndpoint.model_name}
+                    list={`image-models-${selectedImageEndpoint.id}`}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { model_name: event.target.value })}
+                    placeholder="自由填写支持生图的模型 ID"
+                  />
+                  <datalist id={`image-models-${selectedImageEndpoint.id}`}>
+                    {selectedImageEndpoint.models.map((model) => <option key={model} value={model} />)}
+                  </datalist>
+                </label>
+                <label>
+                  <span>请求方式</span>
+                  <select
+                    value={selectedImageEndpoint.request_mode}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { request_mode: event.target.value as AiRequestMode })}
+                  >
+                    {aiRequestModeOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>并发上限</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={selectedImageEndpoint.concurrency_limit}
+                    onChange={(event) => updateImageEndpoint(selectedImageEndpoint.id, { concurrency_limit: normalizeImageConcurrencyLimit(event.target.value) })}
+                  />
+                </label>
               </div>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={state.imageModel.concurrency_limit}
-                placeholder="2"
-                onChange={(event) => updateImageModelConfig({ concurrency_limit: parseImageConcurrencyLimitInput(event.target.value) })}
-              />
-            </label>
-            <label className="settings-row">
-              <div className="settings-row-copy">
-                <strong>请求方式</strong>
-                <span>流式请求只影响后端调用方式，应用仍等待完整图片生成后继续流程</span>
+
+              <div className="model-switch-models">
+                <div className="model-switch-models-head">
+                  <div>
+                    <strong>模型候选列表</strong>
+                    <span>可从兼容接口拉取，也可手动维护；选择后会写入当前模型 ID。</span>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => { void fetchImageModels(selectedImageEndpoint.id); }}
+                      disabled={loadingModels === 'image'}
+                    >
+                      {loadingModels === 'image' ? '拉取中' : '从接口拉取'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateImageEndpoint(
+                        selectedImageEndpoint.id,
+                        { models: [...selectedImageEndpoint.models, `new-image-model-${selectedImageEndpoint.models.length + 1}`] },
+                      )}
+                    >
+                      添加模型
+                    </button>
+                  </div>
+                </div>
+                <div className="model-switch-model-table">
+                  <div className="model-switch-model-row is-head"><span>当前</span><span>模型 ID</span><span>类型</span><span>状态</span><span /></div>
+                  {selectedImageEndpoint.models.length === 0 && <p className="model-switch-empty">尚未添加模型，可手动添加或从接口拉取。</p>}
+                  {selectedImageEndpoint.models.map((model, index) => (
+                    <div className="model-switch-model-row" key={`${selectedImageEndpoint.id}-${index}`}>
+                      <input
+                        type="radio"
+                        name={`active-image-model-${selectedImageEndpoint.id}`}
+                        checked={model === selectedImageEndpoint.model_name}
+                        onChange={() => updateImageEndpoint(selectedImageEndpoint.id, { model_name: model })}
+                      />
+                      <input
+                        value={model}
+                        onChange={(event) => {
+                          const models = selectedImageEndpoint.models.map((item, itemIndex) => itemIndex === index ? event.target.value : item);
+                          updateImageEndpoint(selectedImageEndpoint.id, {
+                            models,
+                            model_name: model === selectedImageEndpoint.model_name ? event.target.value : selectedImageEndpoint.model_name,
+                          });
+                        }}
+                        placeholder="model-id"
+                      />
+                      <span>候选模型</span>
+                      <span>{model === selectedImageEndpoint.model_name ? '使用中' : '可选'}</span>
+                      <button
+                        type="button"
+                        title="删除模型"
+                        onClick={() => {
+                          const models = selectedImageEndpoint.models.filter((_, itemIndex) => itemIndex !== index);
+                          updateImageEndpoint(selectedImageEndpoint.id, {
+                            models,
+                            model_name: model === selectedImageEndpoint.model_name ? (models[0] || '') : selectedImageEndpoint.model_name,
+                          });
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <select
-                value={state.imageModel.request_mode}
-                onChange={(event) => updateImageModelConfig({ request_mode: event.target.value as AiRequestMode })}
-              >
-                {aiRequestModeOptions.map((option) => (
-                  <option value={option.value} key={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
+
+              {imageTestPreview?.endpointId === selectedImageEndpoint.id && (
+                <div className="image-test-preview">
+                  <div>
+                    <strong>{imageTestPreview.title}</strong>
+                    <span>用于确认当前生图配置可用</span>
+                  </div>
+                  <img src={imageTestPreview.src} alt="生图模型测试结果" />
+                </div>
+              )}
+
+              <footer className="model-switch-footer">
+                <span>供应商模板只负责预填，不限制服务商、地址、模型 ID 或图片尺寸；请求体由所选协议决定。</span>
+                <button type="button" className="is-primary" onClick={() => { void saveImageConfig(); }}>保存配置</button>
+              </footer>
+            </section>
           </div>
-          {imageTestPreview && (
-            <div className="image-test-preview">
-              <div>
-                <strong>{imageTestPreview.title}</strong>
-                <span>用于确认当前生图配置可用</span>
-              </div>
-              <img src={imageTestPreview.src} alt="生图模型测试结果" />
-            </div>
-          )}
-        </section>
+        )
       )}
 
       {activeTab === 'components' && (
