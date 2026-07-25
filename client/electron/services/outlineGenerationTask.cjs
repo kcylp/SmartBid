@@ -1,5 +1,4 @@
 const crypto = require('node:crypto');
-const { getBidAnalysisTasks } = require('./bidAnalysisTask.cjs');
 const { splitUserTextByContextLimit } = require('../utils/userTextSplitter.cjs');
 const { assertSameProjectExpansionSource, isSameProjectExpansion } = require('./technicalPlanSourcePolicy.cjs');
 
@@ -77,6 +76,11 @@ const ORIGINAL_OUTLINE_RUNTIME_VERSION = 1;
 const ORIGINAL_OUTLINE_RUNTIME_PHASE = 'original-outline-rolling';
 const ORIGINAL_OUTLINE_AGENT_SCENARIO_KEY = 'existing_plan_expansion_original_outline_extraction';
 const ORIGINAL_OUTLINE_AGENT_OUTPUT_FILE = 'original-outline.json';
+const OUTLINE_FACT_GUARDRAILS = `事实约束：
+1. 缺失信息必须标注“未提及”或“待补充”。
+2. 禁止推断，禁止填充示例值。
+3. 禁止编造项目名称、甲方名称、金额、预算、工期、交货期。
+4. 技术要求是唯一可用事实时，只围绕技术要求组织目录。`;
 
 function waitForPromptCacheWarmup() {
   return new Promise((resolve) => setTimeout(resolve, PROMPT_CACHE_WARMUP_DELAY_MS));
@@ -256,16 +260,6 @@ function formatKnowledgePatchOutlineContext(items) {
   return lines.join('\n');
 }
 
-function getMissingRequiredBidAnalysisLabels(storedPlan) {
-  const bidAnalysisTasks = storedPlan?.bidAnalysisTasks || {};
-  return getBidAnalysisTasks('key')
-    .filter((task) => {
-      const state = bidAnalysisTasks[task.id];
-      return state?.status !== 'success' || !String(state.content || '').trim();
-    })
-    .map((task) => task.label);
-}
-
 function normalizeReferenceDocumentIds(payload) {
   return Array.isArray(payload?.reference_knowledge_document_ids)
     ? [...new Set(payload.reference_knowledge_document_ids.map((id) => String(id || '').trim()).filter(Boolean))]
@@ -422,6 +416,7 @@ function buildOriginalOutlineAdditionsMessages(originalPlanSegment, extractedOut
 
 function buildOutlineSharedContextMessages({ overview, requirements, oldOutline }) {
   const messages = [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     { role: 'user', content: `项目概述：\n${overview}` },
     { role: 'user', content: `技术评分要求：\n${requirements}` },
   ];
@@ -511,6 +506,7 @@ requirement_id：${group.requirement_id || ''}
 细项：
 ${detailLines || '- 未提供明确细项'}` : '';
   return [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     {
       role: 'user',
       content: `你是一个严格的 JSON 修复器。请把模型输出修复为“当前一级目录下的二级和三级目录”JSON。
@@ -565,6 +561,7 @@ function getFinalOutlineConstraintText(context) {
 
 function buildFinalOutlineReviewMessages(context) {
   const messages = [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     { role: 'user', content: `项目概述：\n${context.payload?.overview || ''}` },
     { role: 'user', content: `技术评分要求：\n${context.payload?.requirements || ''}` },
   ];
@@ -716,13 +713,17 @@ ${outputFile} 修改后仍保持以下结构：
 
 function buildOutlineAgentRecoveryPrompt(context) {
   if (context.recoveryKind === 'original-outline-extraction') {
-    return buildOriginalOutlineExtractionAgentPrompt(context);
+    return `${OUTLINE_FACT_GUARDRAILS}
+
+${buildOriginalOutlineExtractionAgentPrompt(context)}`;
   }
 
   const outputFile = context.outputFile;
   const outputShape = getFinalAgentOutputShape(context);
   const reason = String(context.recoveryReason || '').trim();
-  return `请在当前工作目录中完成技术标目录生成或修复，并把可供程序读取的结果保存到 ${outputFile}。
+  return `${OUTLINE_FACT_GUARDRAILS}
+
+请在当前工作目录中完成技术标目录生成或修复，并把可供程序读取的结果保存到 ${outputFile}。
 
 当前目录生成模式：${getFinalOutlineModeLabel(context)}
 
@@ -1139,6 +1140,7 @@ ${detailLines || '- 未提供明确细项，请结合当前一级目录标题和
 
 function buildExpansionChildSharedMessages({ overview, requirements }) {
   return [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     { role: 'user', content: `项目概述：\n${overview}` },
     { role: 'user', content: `技术评分要求：\n${requirements}` },
   ];
@@ -1216,6 +1218,7 @@ function buildExpansionChildPatchRepairMessages({ invalidContent, issues }, pare
   const rootId = String(parentItem?.id || '1').trim() || '1';
   const secondLevelId = String((parentItem?.children || []).find((child) => child?.id)?.id || `${rootId}.1`).trim();
   return [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     {
       role: 'user',
       content: `你是一个严格的 JSON 修复器。请把模型输出修复为“目录段下级补充 patch”JSON。
@@ -1306,6 +1309,7 @@ function buildKnowledgePatchSharedMessages({ overview, requirements, outline }) 
   ]
 }`;
   return [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     { role: 'user', content: `项目概述：\n${overview}` },
     { role: 'user', content: `技术评分要求：\n${requirements}` },
     { role: 'user', content: instructionPrompt },
@@ -1325,6 +1329,7 @@ function generateKnowledgePatchMessages(sharedMessages, knowledgeSegment) {
 function generateKnowledgeAdditionRepairMessages({ invalidContent, issues }, outline) {
   const issueLines = Array.isArray(issues) ? issues.map((item, index) => `${index + 1}. ${item}`).join('\n') : String(issues || '');
   return [
+    { role: 'system', content: OUTLINE_FACT_GUARDRAILS },
     {
       role: 'user',
       content: `你是一个严格的 JSON 修复器。请把模型输出修复为“知识库目录增强 patch”JSON。
@@ -2948,10 +2953,6 @@ async function runOutlineGenerationTask({ aiService, agentService, workspaceStor
   assertSameProjectExpansionSource(storedPlan);
   const overview = storedPlan.projectOverview || '';
   const requirements = storedPlan.techRequirements || '';
-  const missingRequiredBidAnalysisLabels = getMissingRequiredBidAnalysisLabels(storedPlan);
-  if (missingRequiredBidAnalysisLabels.length) {
-    throw new Error(`请先完成关键招标文件解析项：${missingRequiredBidAnalysisLabels.join('、')}`);
-  }
   const isExpansionWorkflow = isSameProjectExpansion(storedPlan);
   const outlineExpansionMode = isExpansionWorkflow ? normalizeOutlineExpansionMode(payload, storedPlan) : 'ai-complement';
   const baseTaskPayload = {

@@ -10,9 +10,53 @@ const RECOMMENDED_TASK_IDS = [
   'partAInfo',
   'deliveryAndServiceRequirements',
 ];
+const MISSING_ANALYSIS_TEXT_PATTERN = /^(?:(?:[^：:\n]{1,40})[：:]\s*)?(?:(?:招标文件|文件|原文|资料|上下文)(?:中)?)?(?:没有|未)(?:明确)?(?:提及|说明|提供|找到|发现|获取|检索到|提取到)(?:相关)?(?:内容|信息|要求|条款|数据)?[。；;！!]?$/;
+const PENDING_ANALYSIS_TEXT_PATTERN = /^(?:(?:[^：:\n]{1,40})[：:]\s*)?待补充[。；;！!]?$/;
 
 function waitForPromptCacheWarmup() {
   return new Promise((resolve) => setTimeout(resolve, PROMPT_CACHE_WARMUP_DELAY_MS));
+}
+
+function isMissingAnalysisScalar(value) {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== 'string') return false;
+  const normalized = value
+    .trim()
+    .replace(/^[-*+]\s+/, '')
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .trim();
+  if (!normalized) return true;
+  return MISSING_ANALYSIS_TEXT_PATTERN.test(normalized) || PENDING_ANALYSIS_TEXT_PATTERN.test(normalized);
+}
+
+function areAllAnalysisLeavesMissing(value) {
+  if (Array.isArray(value)) {
+    return value.length === 0 || value.every(areAllAnalysisLeavesMissing);
+  }
+  if (value && typeof value === 'object') {
+    const values = Object.values(value);
+    return values.length === 0 || values.every(areAllAnalysisLeavesMissing);
+  }
+  return isMissingAnalysisScalar(value);
+}
+
+function isMissingAnalysisContent(content, task = {}) {
+  const text = String(content || '').trim();
+  if (!text) return true;
+
+  if (task.output === 'json' || /^[{[]/.test(text)) {
+    try {
+      return areAllAnalysisLeavesMissing(JSON.parse(text));
+    } catch {
+      // Fall back to text detection when a provider returns plain missing-content text.
+    }
+  }
+
+  const meaningfulLines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^#{1,6}\s+\S/.test(line) && !/^```/.test(line));
+  return meaningfulLines.length === 0 || meaningfulLines.every(isMissingAnalysisScalar);
 }
 
 const stableSystemPrompt = `你是专业的投标资料分析助手。请严格基于用户提供的上下文完成提取和总结。
@@ -362,7 +406,7 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
       sectionHint,
     });
     const trimmedContent = String(content || '').trim();
-    if (!trimmedContent) {
+    if (isMissingAnalysisContent(trimmedContent, task)) {
       const prev = workspaceStore.loadTechnicalPlan() || {};
       const nextTasks = {
         ...(prev.bidAnalysisTasks || {}),
@@ -434,6 +478,7 @@ module.exports = {
   buildTenderContextMessages,
   getBidAnalysisTaskById,
   getBidAnalysisTasks,
+  isMissingAnalysisContent,
   normalizeBidAnalysisConfig,
   runInvalidBidAndRejectionItemsExtraction,
   runBidAnalysisTask,

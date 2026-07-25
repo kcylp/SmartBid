@@ -218,8 +218,6 @@ function includesKeyword(value: string, keyword: string) {
 
 function OutlineEditPage({
   workflowKind,
-  projectOverview,
-  techRequirements,
   outlineExpansionMode,
   referenceKnowledgeDocumentIds,
   outlineData,
@@ -375,10 +373,6 @@ function OutlineEditPage({
       showToast(lockMessage, 'info');
       return;
     }
-    if (!projectOverview || !techRequirements) {
-      showToast('请先完成招标文件解析', 'info');
-      return;
-    }
 
     setDraftOutlineExpansionMode(isExpansionWorkflow ? outlineExpansionMode : 'ai-complement');
     setDraftKnowledgeDocumentIds(referenceKnowledgeDocumentIds);
@@ -399,10 +393,6 @@ function OutlineEditPage({
     const lockMessage = getMutationLockMessage();
     if (lockMessage) {
       throw new Error(lockMessage);
-    }
-    if (!projectOverview || !techRequirements) {
-      showToast('请先完成招标文件解析', 'info');
-      return;
     }
 
     try {
@@ -960,7 +950,7 @@ function OutlineEditPage({
             type="button"
             className="outline-config-action"
             onClick={openGenerationDialog}
-            disabled={generating || sorting || contentMutationLocked || !projectOverview || !techRequirements}
+            disabled={generating || sorting || contentMutationLocked}
             aria-label="打开目录生成配置"
             title="目录生成配置"
           >
@@ -969,7 +959,7 @@ function OutlineEditPage({
               <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.05.05a2 2 0 0 1-2.83 2.83l-.05-.05a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V21a2 2 0 0 1-4 0v-.08a1.7 1.7 0 0 0-1.04-1.56 1.7 1.7 0 0 0-1.87.34l-.05.05a2 2 0 0 1-2.83-2.83l.05-.05A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.04H3a2 2 0 0 1 0-4h.08A1.7 1.7 0 0 0 4.6 8.93a1.7 1.7 0 0 0-.34-1.87l-.05-.05a2 2 0 0 1 2.83-2.83l.05.05a1.7 1.7 0 0 0 1.87.34A1.7 1.7 0 0 0 10 3.01V3a2 2 0 0 1 4 0v.08a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.87-.34l.05-.05a2 2 0 0 1 2.83 2.83l-.05.05a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.56 1.04H21a2 2 0 0 1 0 4h-.08A1.7 1.7 0 0 0 19.4 15Z" />
             </svg>
           </button>
-          <button type="button" className="primary-action" onClick={openGenerationDialog} disabled={generating || sorting || contentMutationLocked || !projectOverview || !techRequirements}>
+          <button type="button" className="primary-action" onClick={openGenerationDialog} disabled={generating || sorting || contentMutationLocked}>
             {generating ? 'AI 正在生成目录' : outlineData ? '重新生成目录' : '生成目录'}
           </button>
         </div>
@@ -1151,7 +1141,7 @@ function OutlineEditPage({
               <button type="button" className="secondary-action" onClick={saveOutlineConfig} disabled={generating || contentMutationLocked}>
                 保存配置
               </button>
-              <button type="button" className="primary-action" onClick={generateOutline} disabled={generating || contentMutationLocked || !projectOverview || !techRequirements}>
+              <button type="button" className="primary-action" onClick={generateOutline} disabled={generating || contentMutationLocked}>
                 开始生成
               </button>
             </div>

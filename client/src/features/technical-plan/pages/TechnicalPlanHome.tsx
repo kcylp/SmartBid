@@ -8,11 +8,10 @@ import GlobalFactsPage from './GlobalFactsPage';
 import ContentEditPage from './ContentEditPage';
 import { TemplatePreview } from '../../export-format/pages/ExportFormatPage';
 import { useTechnicalPlanWorkflow } from '../hooks/useTechnicalPlanWorkflow';
-import { getBidAnalysisTasks } from '../services/bidAnalysisWorkflow';
 import { trackPageView } from '../../../shared/analytics/analytics';
 import { aiClient } from '../../../shared/ai';
 import { FloatingToolbar, MarkdownFullscreenViewer, MarkdownRenderer, ToolbarArrowLeftIcon, ToolbarArrowRightIcon, ToolbarDocumentIcon, useConfirm, useToast } from '../../../shared/ui';
-import type { BackgroundTaskState, BidAnalysisTasks, ContentGenerationOptions, GlobalFactGroupState, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../types';
+import type { BackgroundTaskState, ContentGenerationOptions, GlobalFactGroupState, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../types';
 import type { OutlineData, OutlineItem, WordExportProgressEvent, WordExportResult } from '../../../shared/types';
 import type { ExportFormatConfig, ExportTemplateRecord } from '../../../shared/types/exportFormat';
 import { DEFAULT_EXPORT_FORMAT } from '../../../shared/types/exportFormat';
@@ -159,7 +158,6 @@ function formatExportHistorySize(value: number) {
 }
 
 const MAX_UI_TASK_LOGS = 80;
-const requiredBidAnalysisTasks = getBidAnalysisTasks('key');
 
 function hasOwnField<T extends object>(value: T, field: PropertyKey) {
   return Object.prototype.hasOwnProperty.call(value, field);
@@ -171,13 +169,6 @@ function trimTaskLogs(task?: BackgroundTaskState): BackgroundTaskState | undefin
   }
 
   return { ...task, logs: task.logs.slice(-MAX_UI_TASK_LOGS) };
-}
-
-function areRequiredBidAnalysisTasksReady(tasks: BidAnalysisTasks) {
-  return requiredBidAnalysisTasks.every((task) => {
-    const state = tasks[task.id];
-    return state?.status === 'success' && state.content.trim();
-  });
 }
 
 function workflowKindFromSection(section?: string): TechnicalPlanWorkflowKind | null {
@@ -423,14 +414,19 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
   const skippedWorkflowSwitchPromptRef = useRef<TechnicalPlanWorkflowKind | null>(null);
   const lastExecutedWorkflowSwitchRef = useRef<TechnicalPlanWorkflowKind | null>(null);
   const activeIndex = steps.indexOf(state.step);
-  const requiredBidAnalysisReady = areRequiredBidAnalysisTasksReady(state.bidAnalysisTasks);
   const isBidSectionExtractionRunning = state.bidSectionExtractionTask?.status === 'running' || state.bidSectionExtractionTask?.status === 'pausing';
   const isBidAnalysisTaskRunning = state.bidAnalysisTask?.status === 'running' || state.bidAnalysisTask?.status === 'pausing';
   const selectedBidSectionValid = state.bidSectionMode !== 'multiple'
     || Boolean(state.tenderFile?.selectedSectionId && state.bidSections.some((section) => section.id === state.tenderFile?.selectedSectionId));
   const bidSectionReady = state.bidSectionMode !== 'multiple'
     || (state.bidSectionExtractionStatus === 'success' && !isBidSectionExtractionRunning && selectedBidSectionValid);
-  const bidAnalysisReady = requiredBidAnalysisReady && !isBidAnalysisTaskRunning && bidSectionReady;
+  const selectedBidAnalysisHasError = !state.bidAnalysisSkipped
+    && state.bidAnalysisSelectedTaskIds.some(
+      (taskId) => state.bidAnalysisTasks[taskId]?.status === 'error',
+    );
+  const bidAnalysisReady = !isBidAnalysisTaskRunning
+    && bidSectionReady
+    && !selectedBidAnalysisHasError;
   const globalFactsReady = state.globalFacts.length > 0 && state.globalFactsTask?.status === 'success';
   const contentTaskStatus = state.contentGenerationTask?.status;
   const isContentGenerating = contentTaskStatus === 'running' || contentTaskStatus === 'pausing';
@@ -465,8 +461,8 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
               ? '请先选择本次投标范围'
               : state.step === 'bid-analysis' && isBidAnalysisTaskRunning
                 ? '招标文件解析任务仍在运行，请等待当前任务结束'
-                : state.step === 'bid-analysis' && !requiredBidAnalysisReady
-                  ? '招标文件解析完成后才能进入目录生成'
+                : state.step === 'bid-analysis' && selectedBidAnalysisHasError
+                  ? '所选解析项存在异常，请重试或跳过解析'
                   : state.step === 'outline-generation' && !state.outlineData
                     ? '目录生成完成后才能进入全局事实设定'
                     : state.step === 'global-facts' && !globalFactsReady
