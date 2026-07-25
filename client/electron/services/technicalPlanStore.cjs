@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { getBidAnalysisTasks } = require('./bidAnalysisTask.cjs');
 const {
+  getGeneratedImagesDir,
   getTechnicalPlanGeneratedIllustrationsDir,
   getTechnicalPlanIllustrationsDir,
   getTechnicalPlanOriginalPlanMarkdownPath,
@@ -476,9 +477,13 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     const safeItemId = normalizeIllustrationFilePart(itemId);
     const filePath = path.join(generatedIllustrationsDir, safeRevision, `${safeItemId}.png`);
     writeIllustrationFile(filePath, buffer);
+    const relativePath = path.relative(getGeneratedImagesDir(app), filePath);
+    if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+      throw new Error('生成图片路径超出资源目录');
+    }
     return {
       filePath,
-      assetUrl: `citichic-asset://generated-images/technical-plan/illustrations/${encodeURIComponent(safeRevision)}/${encodeURIComponent(`${safeItemId}.png`)}`,
+      assetUrl: `citichic-asset://generated-images/${relativePath.split(path.sep).map(encodeURIComponent).join('/')}`,
     };
   }
 

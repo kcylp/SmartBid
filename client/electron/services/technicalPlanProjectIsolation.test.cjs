@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 
 const { createSqliteDatabase, schemaVersion } = require('./sqliteDatabase.cjs');
 const { createTechnicalPlanStore } = require('./technicalPlanStore.cjs');
+const { getGeneratedImagesDir } = require('../utils/paths.cjs');
 
 function createHarness() {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-technical-plan-project-'));
@@ -21,13 +22,23 @@ function createHarness() {
   const store = createTechnicalPlanStore({ app, db: sqlite.db, fileService: null });
 
   return {
+    app,
     db: sqlite.db,
     store,
+    userDataDir,
     cleanup() {
       sqlite.close();
       fs.rmSync(userDataDir, { recursive: true, force: true });
     },
   };
+}
+
+function resolveGeneratedAssetUrl(app, assetUrl) {
+  const url = new URL(assetUrl);
+  assert.equal(url.protocol, 'citichic-asset:');
+  assert.equal(url.hostname, 'generated-images');
+  const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+  return path.resolve(getGeneratedImagesDir(app), relativePath);
 }
 
 function successfulTask(type, taskId) {
@@ -138,6 +149,40 @@ test('bid analysis not_found status survives a store reload', () => {
     const reloaded = harness.store.loadTechnicalPlan('project-a');
     assert.equal(reloaded.bidAnalysisTasks.projectOverview.status, 'not_found');
     assert.equal(reloaded.bidAnalysisProgress, 100);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('project illustration asset URL resolves to the PNG file that was actually written', () => {
+  const harness = createHarness();
+  try {
+    const result = harness.store.forProject('project-x').saveIllustrationPng({
+      revision: 'revision-1',
+      itemId: 'quality-structure',
+      buffer: Buffer.from('project-x-png'),
+    });
+
+    assert.equal(resolveGeneratedAssetUrl(harness.app, result.assetUrl), path.resolve(result.filePath));
+    assert.equal(fs.readFileSync(result.filePath, 'utf8'), 'project-x-png');
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('project illustration asset URLs remain isolated between projects', () => {
+  const harness = createHarness();
+  try {
+    const input = {
+      revision: 'revision-1',
+      itemId: 'quality-structure',
+      buffer: Buffer.from('png'),
+    };
+    const projectA = harness.store.forProject('project-a').saveIllustrationPng(input);
+    const projectB = harness.store.forProject('project-b').saveIllustrationPng(input);
+
+    assert.notEqual(projectA.filePath, projectB.filePath);
+    assert.notEqual(projectA.assetUrl, projectB.assetUrl);
   } finally {
     harness.cleanup();
   }
