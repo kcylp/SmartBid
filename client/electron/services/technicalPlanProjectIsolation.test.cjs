@@ -118,6 +118,31 @@ test('bid analysis skipped state persists and defaults per project', () => {
   }
 });
 
+test('bid analysis not_found status survives a store reload', () => {
+  const harness = createHarness();
+  try {
+    harness.store.loadTechnicalPlan('project-a');
+    harness.store.updateTechnicalPlan({
+      bidAnalysisMode: 'custom',
+      bidAnalysisSelectedTaskIds: ['projectOverview'],
+      bidAnalysisTasks: {
+        projectOverview: {
+          id: 'projectOverview',
+          label: '项目概述',
+          status: 'not_found',
+          content: '',
+        },
+      },
+    });
+
+    const reloaded = harness.store.loadTechnicalPlan('project-a');
+    assert.equal(reloaded.bidAnalysisTasks.projectOverview.status, 'not_found');
+    assert.equal(reloaded.bidAnalysisProgress, 100);
+  } finally {
+    harness.cleanup();
+  }
+});
+
 
 function createLegacyV20Database(userDataDir) {
   const databasePath = path.join(userDataDir, 'workspace', 'citichic.sqlite');

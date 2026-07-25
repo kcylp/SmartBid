@@ -226,7 +226,7 @@ function getAllBidAnalysisTasks() {
   return getBidAnalysisTasks('full');
 }
 
-function getRequiredBidAnalysisTaskIds() {
+function getRecommendedBidAnalysisTaskIds() {
   return getBidAnalysisTasks('key').map((task) => task.id);
 }
 
@@ -241,20 +241,17 @@ function normalizeBidAnalysisTaskIds(taskIds) {
 
 function normalizeBidAnalysisConfig(mode, selectedTaskIds) {
   const allTaskIds = getAllBidAnalysisTasks().map((task) => task.id);
-  const requiredTaskIds = getRequiredBidAnalysisTaskIds();
-  const requiredSet = new Set(requiredTaskIds);
-  const selectedSet = new Set([...requiredTaskIds, ...normalizeBidAnalysisTaskIds(selectedTaskIds)]);
-  const selectedIds = allTaskIds.filter((taskId) => selectedSet.has(taskId));
-  const hasOptional = selectedIds.some((taskId) => !requiredSet.has(taskId));
+  const recommendedTaskIds = getRecommendedBidAnalysisTaskIds();
+  const selectedIds = normalizeBidAnalysisTaskIds(selectedTaskIds);
   const hasAll = selectedIds.length === allTaskIds.length;
 
   if (mode === 'full' || hasAll) {
     return { mode: 'full', selectedTaskIds: allTaskIds };
   }
-  if (mode === 'custom' || hasOptional) {
+  if (mode === 'custom') {
     return { mode: 'custom', selectedTaskIds: selectedIds };
   }
-  return { mode: 'key', selectedTaskIds: requiredTaskIds };
+  return { mode: 'key', selectedTaskIds: recommendedTaskIds };
 }
 
 function getBidAnalysisTaskIdsForConfig(mode, selectedTaskIds) {
@@ -860,7 +857,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       acc[row.item_id] = {
         id: row.item_id,
         label: row.label,
-        status: normalizeStatus(row.status, ['idle', 'running', 'success', 'error'], 'idle'),
+        status: normalizeStatus(row.status, ['idle', 'running', 'success', 'not_found', 'error'], 'idle'),
         content: row.content || '',
         error: row.error || undefined,
       };
@@ -902,7 +899,7 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       upsert.run({
         item_id: itemId,
         label: getBidItemLabel(itemId, task?.label),
-        status: normalizeStatus(task?.status, ['idle', 'running', 'success', 'error'], 'idle'),
+        status: normalizeStatus(task?.status, ['idle', 'running', 'success', 'not_found', 'error'], 'idle'),
         content: String(task?.content || ''),
         error: task?.error ? String(task.error) : null,
         sort_order: getBidItemSortOrder(itemId, mode),
@@ -936,8 +933,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
 
   function calculateBidProgress(mode, bidTasks, selectedTaskIds) {
     const selectedIds = getBidAnalysisTaskIdsForConfig(mode, selectedTaskIds);
-    if (!selectedIds.length) return 0;
-    const done = selectedIds.filter((taskId) => ['success', 'error'].includes(bidTasks[taskId]?.status)).length;
+    if (!selectedIds.length) return 100;
+    const done = selectedIds.filter((taskId) => ['success', 'not_found', 'error'].includes(bidTasks[taskId]?.status)).length;
     return Math.round((done / selectedIds.length) * 100);
   }
 
@@ -1604,15 +1601,19 @@ function createTechnicalPlanStore({ app, db, fileService }) {
     });
   }
 
-  function saveBidAnalysisConfig({ mode, selectedTaskIds, bidSectionMode } = {}) {
+  function saveBidAnalysisConfig({ mode, selectedTaskIds, bidSectionMode, skipped } = {}) {
     const config = normalizeBidAnalysisConfig(mode, selectedTaskIds);
     const nextSectionMode = bidSectionMode === undefined ? null : normalizeBidSectionMode(bidSectionMode);
+    const isSkipped = skipped === true;
+    const skippedAt = isSkipped ? now() : null;
     const meta = ensureMetaRow();
     const shouldChangeSectionMode = nextSectionMode && nextSectionMode !== normalizeBidSectionMode(meta.bid_section_mode);
     if (!shouldChangeSectionMode) {
       return updateTechnicalPlan({
         bidAnalysisMode: config.mode,
         bidAnalysisSelectedTaskIds: config.selectedTaskIds,
+        bidAnalysisSkipped: isSkipped,
+        bidAnalysisSkippedAt: skippedAt,
       });
     }
 
@@ -1624,6 +1625,8 @@ function createTechnicalPlanStore({ app, db, fileService }) {
       updateMeta({
         bid_analysis_mode: config.mode,
         bid_analysis_selected_task_ids_json: jsonOrNull(config.selectedTaskIds),
+        bid_analysis_skipped: toDbBool(isSkipped),
+        bid_analysis_skipped_at: skippedAt,
         bid_section_mode: nextSectionMode,
         bid_sections_json: null,
         bid_section_extraction_status: 'idle',

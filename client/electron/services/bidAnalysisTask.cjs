@@ -3,6 +3,13 @@ const { mergeSegmentedAiResults } = require('../utils/segmentedAiResultMerger.cj
 const { splitUserTextByContextLimit } = require('../utils/userTextSplitter.cjs');
 
 const PROMPT_CACHE_WARMUP_DELAY_MS = 5000;
+const RECOMMENDED_TASK_IDS = [
+  'projectOverview',
+  'techRequirements',
+  'projectInfo',
+  'partAInfo',
+  'deliveryAndServiceRequirements',
+];
 
 function waitForPromptCacheWarmup() {
   return new Promise((resolve) => setTimeout(resolve, PROMPT_CACHE_WARMUP_DELAY_MS));
@@ -69,7 +76,7 @@ function buildInvalidBidAndRejectionItemsPrompt() {
 
 const tasks = [
   {
-    id: 'projectOverview', label: '项目概述', required: true, output: 'markdown', description: '提取项目基本信息、背景目的、规模预算、时间安排、实施内容和技术特点等。',
+    id: 'projectOverview', label: '项目概述', output: 'markdown', description: '提取项目基本信息、背景目的、规模预算、时间安排、实施内容和技术特点等。',
     prompt: () => `任务：提取并总结项目概述信息。
 
 请重点关注项目名称、基本信息、背景目的、规模预算、时间安排、实施内容、技术特点和其他关键要求。
@@ -77,7 +84,7 @@ const tasks = [
 工作要求：保持信息全面准确，尽量使用招标文件中的内容；只关注与项目实施有关的内容，不提取商务信息；直接返回整理好的项目概述。`,
   },
   {
-    id: 'techRequirements', label: '技术评分要求', required: true, output: 'markdown', description: '提取技术评分项、权重分值、评分标准和招标文件中的位置。',
+    id: 'techRequirements', label: '技术评分要求', output: 'markdown', description: '提取技术评分项、权重分值、评分标准和招标文件中的位置。',
     prompt: () => `任务：提取技术评分信息，并按语义区分“技术评分项”和“技术评分要求”。
 
 重点识别“技术评分”“评标方法”“评分标准”“技术参数”“技术要求”“技术方案”“技术部分”“评审要素”相关章节，不要提取商务、价格、资质等无关条目。
@@ -106,9 +113,9 @@ const tasks = [
 
 若某一类没有内容，请保留对应标题并写“未提取到”。直接返回提取结果。`,
   },
-  { id: 'projectInfo', label: '项目信息', required: true, output: 'json', description: '项目名称、编号、类型、预算和地址。', prompt: () => jsonTask('提取项目信息', '提取项目名称、项目编号、项目类型、项目预算、项目地址。', `{"project_name":"项目名称","project_number":"项目编号","project_type":"项目类型","project_budget":"项目预算","project_address":"项目地址"}`) },
-  { id: 'partAInfo', label: '甲方信息', required: true, output: 'json', description: '招标人公司、地址、联系人和电话。', prompt: () => jsonTask('提取甲方信息', '提取公司名称、地址、联系人、联系电话。', `{"company_name":"公司名称","address":"地址","contact_person":"联系人","contact_phone":"联系电话"}`) },
-  { id: 'deliveryAndServiceRequirements', label: '交货和服务要求', required: true, output: 'json', description: '实施周期、交付范围、地点、验收、质保、售后、响应、培训和文档要求。', prompt: () => jsonTask('提取交货和服务要求', '提取实施周期/工期/交付期限、交付范围、交付/实施地点、验收要求、质保期、售后服务要求、响应时限、培训要求、资料/文档交付要求。', `{"implementation_period":"实施周期/工期/交付期限","delivery_scope":"交付范围","delivery_location":"交付/实施地点","acceptance_requirements":"验收要求","warranty_period":"质保期","after_sales_service":"售后服务要求","response_time":"响应时限","training_requirements":"培训要求","documentation_requirements":"资料/文档交付要求"}`) },
+  { id: 'projectInfo', label: '项目信息', output: 'json', description: '项目名称、编号、类型、预算和地址。', prompt: () => jsonTask('提取项目信息', '提取项目名称、项目编号、项目类型、项目预算、项目地址。', `{"project_name":"项目名称","project_number":"项目编号","project_type":"项目类型","project_budget":"项目预算","project_address":"项目地址"}`) },
+  { id: 'partAInfo', label: '甲方信息', output: 'json', description: '招标人公司、地址、联系人和电话。', prompt: () => jsonTask('提取甲方信息', '提取公司名称、地址、联系人、联系电话。', `{"company_name":"公司名称","address":"地址","contact_person":"联系人","contact_phone":"联系电话"}`) },
+  { id: 'deliveryAndServiceRequirements', label: '交货和服务要求', output: 'json', description: '实施周期、交付范围、地点、验收、质保、售后、响应、培训和文档要求。', prompt: () => jsonTask('提取交货和服务要求', '提取实施周期/工期/交付期限、交付范围、交付/实施地点、验收要求、质保期、售后服务要求、响应时限、培训要求、资料/文档交付要求。', `{"implementation_period":"实施周期/工期/交付期限","delivery_scope":"交付范围","delivery_location":"交付/实施地点","acceptance_requirements":"验收要求","warranty_period":"质保期","after_sales_service":"售后服务要求","response_time":"响应时限","training_requirements":"培训要求","documentation_requirements":"资料/文档交付要求"}`) },
   {
     id: 'procurementList', label: '采购清单', required: false, output: 'markdown', description: '采购内容、数量、规格参数、交付和验收要求。',
     prompt: () => `任务：提取招标文件、询比文件或采购文件中的采购清单/采购需求信息。
@@ -153,7 +160,9 @@ const tasks = [
 ];
 
 function getBidAnalysisTasks(mode) {
-  return mode === 'full' ? tasks : tasks.filter((task) => task.required);
+  if (mode === 'full') return tasks;
+  const recommendedIds = new Set(RECOMMENDED_TASK_IDS);
+  return tasks.filter((task) => recommendedIds.has(task.id));
 }
 
 function normalizeBidAnalysisTaskIds(taskIds) {
@@ -164,20 +173,17 @@ function normalizeBidAnalysisTaskIds(taskIds) {
 }
 
 function normalizeBidAnalysisConfig(mode, selectedTaskIds) {
-  const requiredTaskIds = getBidAnalysisTasks('key').map((task) => task.id);
-  const requiredSet = new Set(requiredTaskIds);
-  const selectedSet = new Set([...requiredTaskIds, ...normalizeBidAnalysisTaskIds(selectedTaskIds)]);
-  const selectedIds = tasks.filter((task) => selectedSet.has(task.id)).map((task) => task.id);
-  const hasOptional = selectedIds.some((taskId) => !requiredSet.has(taskId));
+  const recommendedTaskIds = getBidAnalysisTasks('key').map((task) => task.id);
+  const selectedIds = normalizeBidAnalysisTaskIds(selectedTaskIds);
   const hasAll = selectedIds.length === tasks.length;
 
   if (mode === 'full' || hasAll) {
     return { mode: 'full', taskIds: tasks.map((task) => task.id) };
   }
-  if (mode === 'custom' || hasOptional) {
+  if (mode === 'custom') {
     return { mode: 'custom', taskIds: selectedIds };
   }
-  return { mode: 'key', taskIds: requiredTaskIds };
+  return { mode: 'key', taskIds: recommendedTaskIds };
 }
 
 function getBidAnalysisTaskById(taskId) {
@@ -295,12 +301,9 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
     throw new Error('未找到可重新解析的招标文件解析项');
   }
   function doneProgress(nextTasks) {
-    const done = selectedTasks.filter((task) => ['success', 'error'].includes(nextTasks[task.id]?.status)).length;
+    if (!selectedTasks.length) return 100;
+    const done = selectedTasks.filter((task) => ['success', 'not_found', 'error'].includes(nextTasks[task.id]?.status)).length;
     return Math.round((done / selectedTasks.length) * 100);
-  }
-
-  function getMissingRequiredTasks(nextTasks) {
-    return tasks.filter((task) => task.required && !(nextTasks[task.id]?.status === 'success' && String(nextTasks[task.id]?.content || '').trim()));
   }
 
   const initialMessage = requestedTaskIds
@@ -309,7 +312,13 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
       ? '开始重新解析全部招标文件解析项。'
       : '开始解析招标文件。';
   const initialLogs = [initialMessage];
-  let initialPartial = { bidAnalysisMode: mode, bidAnalysisSelectedTaskIds: config.taskIds, bidAnalysisTask: updateTask({ status: 'running', progress: 0, logs: initialLogs }) };
+  let initialPartial = {
+    bidAnalysisMode: mode,
+    bidAnalysisSelectedTaskIds: config.taskIds,
+    bidAnalysisSkipped: false,
+    bidAnalysisSkippedAt: null,
+    bidAnalysisTask: updateTask({ status: 'running', progress: selectedTasks.length ? 0 : 100, logs: initialLogs }),
+  };
   if (forceRerun && !requestedTaskIds) {
     const prev = workspaceStore.loadTechnicalPlan() || {};
     const resetTasks = { ...(prev.bidAnalysisTasks || {}) };
@@ -335,7 +344,9 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
   }
   let technicalPlan = workspaceStore.updateTechnicalPlan(initialPartial);
   const currentTasks = technicalPlan.bidAnalysisTasks || {};
-  const tasksToRun = requestedTaskIds || forceRerun ? scopedTasks : scopedTasks.filter((task) => currentTasks[task.id]?.status !== 'success');
+  const tasksToRun = requestedTaskIds || forceRerun
+    ? scopedTasks
+    : scopedTasks.filter((task) => !['success', 'not_found'].includes(currentTasks[task.id]?.status));
 
   async function runOne(task) {
     const runningPrev = workspaceStore.loadTechnicalPlan() || {};
@@ -352,7 +363,19 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
     });
     const trimmedContent = String(content || '').trim();
     if (!trimmedContent) {
-      throw new Error(`${task.label}解析结果为空，请重新解析`);
+      const prev = workspaceStore.loadTechnicalPlan() || {};
+      const nextTasks = {
+        ...(prev.bidAnalysisTasks || {}),
+        [task.id]: { id: task.id, label: task.label, status: 'not_found', content: '' },
+      };
+      const partial = { bidAnalysisTasks: nextTasks, bidAnalysisProgress: doneProgress(nextTasks) };
+      technicalPlan = workspaceStore.updateTechnicalPlan(partial);
+      updateTask({
+        status: 'running',
+        progress: technicalPlan.bidAnalysisProgress || 0,
+        logs: [`${task.label}未发现相关内容，已标记为待补充。`],
+      }, technicalPlan);
+      return;
     }
 
     const prev = workspaceStore.loadTechnicalPlan() || {};
@@ -393,10 +416,10 @@ async function runBidAnalysisTask({ aiService, workspaceStore, updateTask, paylo
   await Promise.all(remainingTasks.map(runOneSafely));
 
   const latestPlan = workspaceStore.loadTechnicalPlan() || {};
-  const missingRequiredTasks = getMissingRequiredTasks(latestPlan.bidAnalysisTasks || {});
-  if (missingRequiredTasks.length) {
-    const missingLabels = missingRequiredTasks.map((task) => task.label).join('、');
-    const message = `必填解析项未完成：${missingLabels}，请重新解析失败项。`;
+  const failedTasks = selectedTasks.filter((task) => latestPlan.bidAnalysisTasks?.[task.id]?.status === 'error');
+  if (failedTasks.length) {
+    const failedLabels = failedTasks.map((task) => task.label).join('、');
+    const message = `以下解析项发生异常：${failedLabels}，请检查 API 配置或网络后重试。`;
     technicalPlan = workspaceStore.updateTechnicalPlan({ bidAnalysisTask: updateTask({ status: 'error', progress: 100, error: message, logs: [message] }) });
     updateTask({ status: 'error', progress: 100, error: message }, technicalPlan);
     return;
@@ -411,6 +434,7 @@ module.exports = {
   buildTenderContextMessages,
   getBidAnalysisTaskById,
   getBidAnalysisTasks,
+  normalizeBidAnalysisConfig,
   runInvalidBidAndRejectionItemsExtraction,
   runBidAnalysisTask,
   runBidAnalysisPromptTask,
