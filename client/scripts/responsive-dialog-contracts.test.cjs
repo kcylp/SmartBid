@@ -50,3 +50,18 @@ test('HTML image type editor keeps a useful fluid height without blocking dialog
   assert.match(rule, /min-height:\s*0/);
   assert.doesNotMatch(rule, /min-height:\s*260px/);
 });
+
+test('short viewport rules lower workbench floors and preserve normal typography', () => {
+  const bidWriting = read('src/styles/feature-bid-writing.css');
+  const technicalPlan = read('src/styles/feature-technical-plan.css');
+  const bidShortViewport = bidWriting.slice(bidWriting.lastIndexOf('@media (max-height: 46rem)'));
+  const technicalShortViewport = technicalPlan.slice(technicalPlan.lastIndexOf('@media (max-height: 46rem)'));
+
+  assert.match(bidShortViewport, /max-height:\s*calc\(100vh - 10rem\)/);
+  assert.match(bidShortViewport, /\.bid-writing-body\s*\{[^}]*overflow:\s*auto/);
+  assert.match(bidShortViewport, /@media \(max-width: 51\.25rem\) and \(max-height: 46rem\)/);
+  assert.match(bidShortViewport, /grid-template-rows:\s*auto minmax\(min\(24rem, 62vh\), 1fr\)/);
+  assert.doesNotMatch(bidShortViewport, /font-size\s*:/);
+  assert.match(technicalShortViewport, /\.analysis-result-card textarea\s*\{[^}]*min-height:\s*clamp\(/);
+  assert.doesNotMatch(technicalShortViewport, /font-size\s*:/);
+});

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, nativeTheme, shell, protocol, net } = require('electron');
+const { app, BrowserWindow, nativeTheme, shell, protocol, net, screen } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -6,6 +6,7 @@ const { registerIpcHandlers } = require('./ipc/index.cjs');
 const { setupAutoUpdate, checkAndDownloadUpdate, triggerUpdateDownload, quitAndInstall, getLatestVersion, getUpdateDownloadUrl } = require('./services/updateService.cjs');
 const { getConfigFilePath, getGeneratedImagesDir, getGpuStartupProbePath, getImageLibraryDir, getImportedImagesDir } = require('./utils/paths.cjs');
 const { applySmokeUserDataOverride, registerStartupReadyProbe } = require('./utils/startupReadyProbe.cjs');
+const { fitMainWindowToWorkArea } = require('./windowSizing.cjs');
 
 const rendererUrl = process.env.ELECTRON_RENDERER_URL;
 const iconPath = path.join(__dirname, '../assets/icon.ico');
@@ -317,11 +318,9 @@ async function openExternalUrl(value) {
 }
 
 function createMainWindow() {
+  const windowBounds = fitMainWindowToWorkArea(screen.getPrimaryDisplay().workAreaSize);
   const mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1040,
-    minHeight: 720,
+    ...windowBounds,
     backgroundColor: '#f7f8fa',
     title: 'SmartBid',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,

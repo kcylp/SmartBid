@@ -1211,3 +1211,39 @@
     width: 100%;
   }
 }
+
+@media (max-height: 46rem) {
+  .bid-writing-workbench.is-expanded {
+    height: min(36.25rem, calc(100vh - 10rem));
+    min-height: min(28rem, calc(100vh - 10rem));
+    max-height: calc(100vh - 10rem);
+  }
+
+  .technical-workbench > .bid-writing-workbench.is-expanded {
+    height: min(32.5rem, 52vh);
+    min-height: min(20rem, 48vh);
+    max-height: min(60vh, calc(100vh - 10rem));
+  }
+
+  .bid-writing-body {
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 51.25rem) and (max-height: 46rem) {
+  .bid-writing-workbench.is-expanded,
+  .technical-workbench > .bid-writing-workbench.is-expanded {
+    height: auto;
+    min-height: min(28rem, calc(100vh - 6rem));
+    max-height: calc(100vh - 6rem);
+  }
+
+  .bid-writing-body {
+    grid-template-rows: auto minmax(min(24rem, 62vh), 1fr);
+  }
+
+  .bid-writing-main {
+    min-height: min(24rem, 62vh);
+  }
+}
