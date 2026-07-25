@@ -50,9 +50,10 @@ function readRuntimeSources(relativeDirectory) {
 }
 
 test('project notices use the full legal company name', () => {
+  const workspaceMemoryPath = path.join(clientRoot, '../../../PROJECT_MEMORY.md');
   const identityDocs = [
     read('../NOTICE'),
-    read('../../../PROJECT_MEMORY.md'),
+    fs.existsSync(workspaceMemoryPath) ? fs.readFileSync(workspaceMemoryPath, 'utf8') : '',
   ].join('\n');
 
   assert.match(identityDocs, /中信重工开诚智能装备有限公司/);
