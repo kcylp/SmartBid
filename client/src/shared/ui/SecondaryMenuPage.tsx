@@ -1,4 +1,12 @@
+import * as Dialog from '@radix-ui/react-dialog';
+import { useState } from 'react';
 import type { AppMenuItem, AppSubMenuItem, SectionId } from '../types/navigation';
+import {
+  DOCUMENT_MODE_OPTIONS,
+  isDocumentModeEntry,
+  resolveDocumentModeTarget,
+  shouldConfirmDocumentModeEntry,
+} from '../services/documentModeEntry.mjs';
 import { useToast } from './ToastProvider';
 
 interface SecondaryMenuPageProps {
@@ -9,71 +17,184 @@ interface SecondaryMenuPageProps {
 function SecondaryMenuPage({ menuItem, onNavigate }: SecondaryMenuPageProps) {
   const children = menuItem.children ?? [];
   const { showToast } = useToast();
+  const [pendingDocumentEntry, setPendingDocumentEntry] = useState<AppSubMenuItem | null>(null);
+  const [checkingSection, setCheckingSection] = useState<SectionId | null>(null);
 
-  const handleItemClick = (item: AppSubMenuItem) => {
+  const handleItemClick = async (item: AppSubMenuItem) => {
     if (item.disabled) {
       showToast('该功能即将推出，敬请期待', 'info', { duration: 4000 });
       return;
     }
-    if (!item.notice) {
+    if (item.notice) {
+      showToast(item.notice.message, 'info', {
+        duration: 7000,
+        actions: item.notice.externalUrl ? [
+          {
+            label: item.notice.actionLabel || '打开链接',
+            variant: 'primary',
+            onClick: () => openExternalUrl(item.notice?.externalUrl || ''),
+          },
+        ] : undefined,
+      });
+      return;
+    }
+
+    if (!isDocumentModeEntry(item.id)) {
       onNavigate(item.id);
       return;
     }
 
-    showToast(item.notice.message, 'info', {
-      duration: 7000,
-      actions: item.notice.externalUrl ? [
-        {
-          label: item.notice.actionLabel || '打开链接',
-          variant: 'primary',
-          onClick: () => openExternalUrl(item.notice?.externalUrl || ''),
-        },
-      ] : undefined,
-    });
+    setCheckingSection(item.id);
+    try {
+      const bridge = window.citichic;
+      if (!bridge) {
+        onNavigate(item.id);
+        return;
+      }
+
+      const needsConfirmation = item.id === 'business-bid'
+        ? await bridge.bidWriting.listProjects().then((projectList) => (
+          bridge.bidWriting.load('business', projectList.active_project_id || undefined)
+        )).then((businessWorkspace) => (
+          shouldConfirmDocumentModeEntry(item.id, { businessWorkspace })
+        ))
+        : await bridge.technicalPlan.loadState().then((technicalState) => (
+          shouldConfirmDocumentModeEntry(item.id, { technicalState })
+        ));
+
+      if (needsConfirmation) {
+        setPendingDocumentEntry(item);
+      } else {
+        onNavigate(item.id);
+      }
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? `未能检查现有进度：${error.message}`
+          : '未能检查现有进度，将直接进入原工作区',
+        'info',
+        { duration: 5000 },
+      );
+      onNavigate(item.id);
+    } finally {
+      setCheckingSection(null);
+    }
+  };
+
+  const chooseDocumentMode = (mode: 'business' | 'technical') => {
+    if (!pendingDocumentEntry) return;
+    const target = resolveDocumentModeTarget(mode, pendingDocumentEntry.id) as SectionId;
+    setPendingDocumentEntry(null);
+    onNavigate(target);
   };
 
   return (
-    <div className="page-stack secondary-menu-page">
-      <section className="panel secondary-menu-list-panel">
-        <div className="secondary-menu-list-head">
-          <div>
-            <span>{menuItem.label}</span>
-            <p>{menuItem.description}</p>
+    <>
+      <div className="page-stack secondary-menu-page">
+        <section className="panel secondary-menu-list-panel">
+          <div className="secondary-menu-list-head">
+            <div>
+              <span>{menuItem.label}</span>
+              <p>{menuItem.description}</p>
+            </div>
           </div>
-        </div>
 
-        {children.length ? (
-          <div className="secondary-menu-list" aria-label={`${menuItem.label}二级菜单`}>
-            {children.map((item) => (
+          {children.length ? (
+            <div className="secondary-menu-list" aria-label={`${menuItem.label}二级菜单`}>
+              {children.map((item) => {
+                const checking = checkingSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`secondary-menu-row secondary-menu-row--${item.id} ${item.disabled ? 'is-disabled' : ''}`}
+                    data-section-id={item.id}
+                    onClick={() => { void handleItemClick(item); }}
+                    disabled={item.disabled || Boolean(checkingSection)}
+                    aria-disabled={item.disabled || Boolean(checkingSection)}
+                    aria-busy={checking || undefined}
+                  >
+                    <span className="secondary-menu-row-icon" aria-hidden="true">
+                      <SubMenuIcon item={item} />
+                    </span>
+                    <span className="secondary-menu-row-copy">
+                      <strong>{item.label}</strong>
+                      <small>{checking ? '正在检查已有项目进度...' : item.description}</small>
+                    </span>
+                    <span className="secondary-menu-row-arrow">
+                      <ArrowIcon />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="secondary-menu-empty">
+              <strong>暂无二级入口</strong>
+              <span>当前一级菜单还没有配置可进入的子功能。</span>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <Dialog.Root
+        open={Boolean(pendingDocumentEntry)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDocumentEntry(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="app-dialog-overlay document-mode-dialog-overlay" />
+          <Dialog.Content className="app-dialog document-mode-dialog">
+            <div className="document-mode-dialog-heading">
+              <span>新建前确认</span>
+              <Dialog.Title>这次要编制哪一种文件？</Dialog.Title>
+              <Dialog.Description>
+                两条流程使用不同的资料结构和写作工作台。请按招标文件中的要求选择，已有项目再次进入不会重复询问。
+              </Dialog.Description>
+            </div>
+
+            <div className="document-mode-options" aria-label="选择文档类型">
               <button
-                key={item.id}
                 type="button"
-                className={`secondary-menu-row ${item.disabled ? 'is-disabled' : ''}`}
-                onClick={() => handleItemClick(item)}
-                disabled={item.disabled}
-                aria-disabled={item.disabled}
+                className="document-mode-option is-business"
+                onClick={() => chooseDocumentMode('business')}
               >
-                <span className="secondary-menu-row-icon" aria-hidden="true">
-                  <SubMenuIcon item={item} />
+                <span className="document-mode-option-icon" aria-hidden="true">
+                  <BusinessModeIcon />
                 </span>
-                <span className="secondary-menu-row-copy">
-                  <strong>{item.label}</strong>
-                  <small>{item.description}</small>
+                <span className="document-mode-option-copy">
+                  <strong>{DOCUMENT_MODE_OPTIONS.business.label}</strong>
+                  <b>{DOCUMENT_MODE_OPTIONS.business.hint}</b>
+                  <small>{DOCUMENT_MODE_OPTIONS.business.decisionHint}</small>
                 </span>
-                <span className="secondary-menu-row-arrow">
-                  <ArrowIcon />
-                </span>
+                <ArrowIcon />
               </button>
-            ))}
-          </div>
-        ) : (
-          <div className="secondary-menu-empty">
-            <strong>暂无二级入口</strong>
-            <span>当前一级菜单还没有配置可进入的子功能。</span>
-          </div>
-        )}
-      </section>
-    </div>
+
+              <button
+                type="button"
+                className="document-mode-option is-technical"
+                onClick={() => chooseDocumentMode('technical')}
+              >
+                <span className="document-mode-option-icon" aria-hidden="true">
+                  <TechnicalModeIcon />
+                </span>
+                <span className="document-mode-option-copy">
+                  <strong>{DOCUMENT_MODE_OPTIONS.technical.label}</strong>
+                  <b>{DOCUMENT_MODE_OPTIONS.technical.hint}</b>
+                  <small>{DOCUMENT_MODE_OPTIONS.technical.decisionHint}</small>
+                </span>
+                <ArrowIcon />
+              </button>
+            </div>
+
+            <Dialog.Close asChild>
+              <button type="button" className="document-mode-dialog-cancel">暂不进入</button>
+            </Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   );
 }
 
@@ -190,6 +311,28 @@ function ArrowIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M5 12h13" />
       <path d="m13 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function BusinessModeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M5 8.2h14v10.3H5z" />
+      <path d="M9 8.2V5.5h6v2.7" />
+      <path d="M5 12.3h14" />
+      <path d="M10.5 12.3v1.8h3v-1.8" />
+    </svg>
+  );
+}
+
+function TechnicalModeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M6.5 4.2h11v15.6h-11z" />
+      <path d="M9 8h6" />
+      <path d="M9 11.4h3.2" />
+      <path d="m13.2 15.6 1.7 1.7 3.2-3.7" />
     </svg>
   );
 }
