@@ -104,3 +104,15 @@ test('technical plan requirements remain parsed and reachable above the toolbar 
   assert.match(shortViewport, /\.technical-workbench\s*>\s*\.floating-toolbar\s*\{[^}]*position:\s*static/);
   assert.match(shortViewport, /\.technical-workbench\s*>\s*\.floating-toolbar\s*\{[^}]*flex:\s*0\s+0\s+auto/);
 });
+
+test('writing workbench header adapts to its own available width beside the app sidebar', () => {
+  const source = withoutCssComments(read('src/styles/feature-bid-writing.css'));
+  const workbenchRule = cssRule(source, '.bid-writing-workbench');
+  const containerQuery = source.slice(source.indexOf('@container (max-width: 64rem)'));
+
+  assert.match(workbenchRule, /container-type:\s*inline-size/);
+  assert.match(containerQuery, /\.bid-writing-header\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(containerQuery, /\.bid-writing-title-block\s*\{[^}]*width:\s*100%/);
+  assert.match(containerQuery, /\.bid-writing-header-actions\s*\{[^}]*width:\s*100%/);
+  assert.match(containerQuery, /\.bid-writing-header-actions\s*\{[^}]*flex-wrap:\s*wrap/);
+});
