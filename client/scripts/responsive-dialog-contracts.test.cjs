@@ -65,3 +65,23 @@ test('short viewport rules lower workbench floors and preserve normal typography
   assert.match(technicalShortViewport, /\.analysis-result-card textarea\s*\{[^}]*min-height:\s*clamp\(/);
   assert.doesNotMatch(technicalShortViewport, /font-size\s*:/);
 });
+
+test('material analysis uses content-sized space while long analysis remains scrollable', () => {
+  const bidWriting = read('src/styles/feature-bid-writing.css');
+  const mainRule = cssRule(bidWriting, '.bid-writing-main');
+  const analysisRule = cssRule(bidWriting, '.bid-writing-analysis');
+  const contentRule = cssRule(bidWriting, '.bid-writing-analysis-content');
+
+  assert.match(mainRule, /grid-template-rows:\s*auto minmax\(17\.5rem, 1fr\)/);
+  assert.match(analysisRule, /max-height:\s*clamp\(/);
+  assert.match(contentRule, /overflow:\s*auto/);
+  assert.doesNotMatch(mainRule, /0\.38fr|145px/);
+});
+
+test('content generation option list keeps its existing scroll contract', () => {
+  const technicalPlan = read('src/styles/feature-technical-plan.css');
+  const listRule = cssRule(technicalPlan, '.content-generation-config-list');
+
+  assert.match(listRule, /min-height:\s*0/);
+  assert.match(listRule, /overflow:\s*auto/);
+});

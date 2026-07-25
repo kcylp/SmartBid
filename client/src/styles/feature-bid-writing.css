@@ -571,7 +571,7 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: minmax(145px, 0.38fr) minmax(280px, 1fr);
+  grid-template-rows: auto minmax(17.5rem, 1fr);
   background: #ffffff;
   overflow: hidden;
 }
@@ -583,6 +583,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px;
+  max-height: clamp(9rem, 26vh, 15rem);
   border-bottom: 1px solid var(--yb-border);
   background: #fafbfc;
 }
