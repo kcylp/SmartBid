@@ -13,7 +13,7 @@ const parserLabels = {
   'mineru-agent-api': 'MinerU-Agent 轻量解析 API',
 };
 
-const localSupportedExtensions = new Set(['.txt', '.md', '.markdown', '.docx', '.pdf', '.doc', '.wps', '.xls', '.xlsx']);
+const localSupportedExtensions = new Set(['.txt', '.md', '.markdown', '.docx', '.pdf', '.doc', '.wps', '.xls', '.xlsx', '.html', '.htm', '.pptx']);
 const mineruAgentSupportedExtensions = new Set([
   '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.jp2', '.webp', '.gif', '.bmp',
 ]);

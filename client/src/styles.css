@@ -16,6 +16,7 @@
 @import './styles/feature-settings.css';
 @import './styles/feature-knowledge-base.css';
 @import './styles/feature-image-knowledge-base.css';
+@import './styles/feature-doc-to-md.css';
 @import './styles/feature-ai-evaluation.css';
 @import './styles/feature-resources.css';
 @import './styles/feature-export-format.css';

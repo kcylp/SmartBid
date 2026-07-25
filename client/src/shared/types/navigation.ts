@@ -6,6 +6,7 @@ export type SectionId =
   | 'knowledge-base'
   | 'document-knowledge-base'
   | 'image-knowledge-base'
+  | 'doc-to-md'
   | 'resources'
   | 'bid-check'
   | 'duplicate-check'

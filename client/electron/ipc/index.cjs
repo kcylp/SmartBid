@@ -6,6 +6,7 @@ const { registerBidWritingIpc } = require('./bidWritingIpc.cjs');
 const { registerConfigIpc } = require('./configIpc.cjs');
 const { registerDeveloperIpc } = require('./developerIpc.cjs');
 const { registerDuplicateCheckIpc } = require('./duplicateCheckIpc.cjs');
+const { registerDocumentConversionIpc } = require('./documentConversionIpc.cjs');
 const { registerExportIpc } = require('./exportIpc.cjs');
 const { registerAppBoundaryIpc } = require('./appBoundaryIpc.cjs');
 const { registerFileIpc } = require('./fileIpc.cjs');
@@ -34,6 +35,7 @@ const { createConfigStore } = require('../services/configStore.cjs');
 const { createDeveloperExpansionReplaceTestService } = require('../services/developerExpansionReplaceTest.cjs');
 const { createDuplicateCheckService } = require('../services/duplicateCheckService.cjs');
 const { createDuplicateCheckStore } = require('../services/duplicateCheckStore.cjs');
+const { createDocumentConversionService } = require('../services/documentConversionService.cjs');
 const { createExportService } = require('../services/exportService.cjs');
 const { createFileService } = require('../services/fileService.cjs');
 const { createKnowledgeBaseService } = require('../services/knowledgeBaseService.cjs');
@@ -274,6 +276,7 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
   const developerExpansionReplaceTestService = createDeveloperExpansionReplaceTestService({ aiService });
   const agentService = createAgentService({ app, configStore, mainWindow });
   const fileService = createFileService({ app, configStore });
+  const documentConversionService = createDocumentConversionService({ app, dialog });
   const bidWritingWorkspace = createBidWritingWorkspace({ app, fileService, aiService });
   let workspaceDatabaseServices = null;
   const exportBrandService = {
@@ -362,6 +365,7 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
   registerAiIpc({ aiService });
   registerAgentIpc({ agentService, mainWindow });
   registerFileIpc({ fileService });
+  registerDocumentConversionIpc({ documentConversionService });
   registerBidWritingIpc({ bidWritingWorkspace });
   registerExportIpc({ exportService });
   registerSystemFontIpc({ systemFontService });

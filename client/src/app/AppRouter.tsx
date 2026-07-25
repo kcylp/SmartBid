@@ -18,6 +18,7 @@ const MyTemplatesRoute = createRetryableLazyRoute(() => import('../features/expo
 const DuplicateCheckRoute = createRetryableLazyRoute(() => import('../features/duplicate-check/pages/DuplicateCheckPage'));
 const KnowledgeBaseRoute = createRetryableLazyRoute(() => import('../features/knowledge-base/pages/KnowledgeBasePage'));
 const ImageKnowledgeBaseRoute = createRetryableLazyRoute(() => import('../features/image-knowledge-base/pages/ImageKnowledgeBasePage'));
+const DocToMdRoute = createRetryableLazyRoute(() => import('../features/doc-to-md/pages/DocToMdPage'));
 const AiEvaluationRoute = createRetryableLazyRoute(() => import('../features/ai-evaluation/pages/AiEvaluationPage'));
 const RejectionCheckRoute = createRetryableLazyRoute(() => import('../features/rejection-check/pages/RejectionCheckPage'));
 const SettingsRoute = createRetryableLazyRoute(() => import('../features/settings/pages/SettingsPage'));
@@ -91,6 +92,10 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
       }
       case 'image-knowledge-base': {
         const Page = ImageKnowledgeBaseRoute.getComponent(routeLoadAttempt);
+        return <Page />;
+      }
+      case 'doc-to-md': {
+        const Page = DocToMdRoute.getComponent(routeLoadAttempt);
         return <Page />;
       }
       case 'ai-evaluation': {

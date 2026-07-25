@@ -57,6 +57,12 @@ export const appMenuItems: AppMenuItem[] = [
         icon: 'document',
       },
       {
+        id: 'doc-to-md',
+        label: '文档转 Markdown',
+        description: '将 Word、PDF、PPT、Excel、HTML、Markdown 等资料转换为可复用 Markdown',
+        icon: 'export',
+      },
+      {
         id: 'image-knowledge-base',
         label: '图片知识库',
         description: '管理图片素材、图示和视觉参考资料',

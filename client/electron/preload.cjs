@@ -74,6 +74,14 @@ const bridge = {
     listModels: (config) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_LIST_MODELS, config),
     openConfigFolder: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_OPEN_CONFIG_FOLDER),
   },
+  docToMd: {
+    convert: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_CONVERT, payload || {}),
+    list: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_LIST, payload || {}),
+    read: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_READ, id),
+    save: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_SAVE, payload || {}),
+    updateTags: (id, tags) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_UPDATE_TAGS, id, tags || []),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_DELETE, id),
+  },
   license: {
     getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.LICENSE_GET_STATUS),
     refresh: () => ipcRenderer.invoke(IPC_CHANNELS.LICENSE_REFRESH),

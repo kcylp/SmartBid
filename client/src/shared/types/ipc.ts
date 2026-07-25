@@ -7,6 +7,7 @@ import type { KnowledgeAnalysisSnapshot, KnowledgeBaseEvent, KnowledgeBaseIndex,
 import type { RejectionCheckWorkspaceState, RejectionDocumentRole } from '../../features/rejection-check/types';
 import type { LibraryImage, LibraryImageCategory, ImageLibraryListFilter, ImageLibraryImportResult, ImageLibraryUpdatePatch } from '../../features/image-knowledge-base/types';
 import type { AiEvaluationResult, AiEvaluationPickResult, AiEvaluationRequest } from '../../features/ai-evaluation/types';
+import type { DocToMdConvertPayload, DocToMdConvertResult, DocToMdDeleteResult, DocToMdListResult, DocToMdRecord, DocToMdRecordWithMarkdown, DocToMdSavePayload, DocToMdSaveResult } from '../../features/doc-to-md/types';
 import type { PlatformBrandConfig, PlatformCompany, PlatformCreateCompanyPayload, PlatformCreateUserPayload, PlatformDepartment, PlatformEntitlement, PlatformEntitlementCheck, PlatformEntitlementRecord, PlatformSession, PlatformUser } from '../../features/platform/types';
 import type { BidAnalysisMode, BidAnalysisTaskState, BidSectionMode, ContentGenerationOptions, ContentGenerationPlanState, ContentGenerationRuntimeState, ContentGenerationSectionState, DetectedBidSection, GlobalFactGroupState, OriginalPlanUsage, SaveOutlineRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../../features/technical-plan/types';
 import type { ExportFormatConfig, ExportTemplateRecord } from './exportFormat';
@@ -485,6 +486,14 @@ export interface CitichicBridge {
     save: (config: ClientConfig) => Promise<ConfigSaveResult>;
     listModels: (config?: ClientConfig) => Promise<ModelListResult>;
     openConfigFolder: () => Promise<{ success: boolean; path: string }>;
+  };
+  docToMd: {
+    convert: (payload?: DocToMdConvertPayload) => Promise<DocToMdConvertResult>;
+    list: (payload?: { tag?: string }) => Promise<DocToMdListResult>;
+    read: (id: string) => Promise<DocToMdRecordWithMarkdown>;
+    save: (payload: DocToMdSavePayload) => Promise<DocToMdSaveResult>;
+    updateTags: (id: string, tags: string[]) => Promise<DocToMdRecord>;
+    delete: (id: string) => Promise<DocToMdDeleteResult>;
   };
   license: {
     getStatus: () => Promise<LicenseRuntimeStatus>;
