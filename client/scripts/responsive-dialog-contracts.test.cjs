@@ -16,6 +16,10 @@ function cssRule(source, selector) {
   return match[1];
 }
 
+function withoutCssComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
 test('global app dialog constrains height while keeping message scrollable and actions reachable', () => {
   const source = read('src/styles/shared-dialog.css');
   const dialogRule = cssRule(source, '.app-dialog');
@@ -84,4 +88,19 @@ test('content generation option list keeps its existing scroll contract', () => 
 
   assert.match(listRule, /min-height:\s*0/);
   assert.match(listRule, /overflow:\s*auto/);
+});
+
+test('technical plan requirements remain parsed and reachable above the toolbar on short displays', () => {
+  const technicalPlan = withoutCssComments(read('src/styles/feature-technical-plan.css'));
+  const panelRule = cssRule(technicalPlan, '.technical-plan-requirements-panel');
+  const textareaRule = cssRule(technicalPlan, '.technical-plan-requirements-textarea');
+  const shortViewport = technicalPlan.slice(technicalPlan.lastIndexOf('@media (max-height: 46rem)'));
+
+  assert.match(panelRule, /display:\s*grid/);
+  assert.match(textareaRule, /width:\s*100%/);
+  assert.match(shortViewport, /\.technical-workbench\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(shortViewport, /\.technical-workbench\s*>\s*\.plan-step-body\s*\{[^}]*height:\s*auto/);
+  assert.match(shortViewport, /\.technical-workbench\s*>\s*\.plan-step-body\s*\{[^}]*overflow:\s*visible/);
+  assert.match(shortViewport, /\.technical-workbench\s*>\s*\.floating-toolbar\s*\{[^}]*position:\s*static/);
+  assert.match(shortViewport, /\.technical-workbench\s*>\s*\.floating-toolbar\s*\{[^}]*flex:\s*0\s+0\s+auto/);
 });
