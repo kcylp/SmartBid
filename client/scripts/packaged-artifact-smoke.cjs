@@ -3,7 +3,13 @@ const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { assertReadyEvidence, removeSmokeDirectory, waitForChildExit, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
+const {
+  assertNoFatalStartupOutput,
+  assertReadyEvidence,
+  removeSmokeDirectory,
+  waitForChildExit,
+  waitForReadyEvidence,
+} = require('./packaged-startup-smoke.cjs');
 
 const clientRoot = path.resolve(__dirname, '..');
 const defaultUnpackedDir = path.join(clientRoot, 'release', 'win-unpacked');
@@ -40,6 +46,7 @@ async function run() {
   const userDataDir = path.join(smokeRoot, 'user-data');
   fs.mkdirSync(userDataDir, { recursive: true });
   let child;
+  let stderr = '';
 
   try {
     const env = { ...process.env };
@@ -52,13 +59,17 @@ async function run() {
     child = spawn(executablePath, [], {
       cwd: unpackedDir,
       env,
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: false,
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
     });
 
     const evidence = await waitForReadyEvidence({ child, readyFile });
     assertReadyEvidence(evidence);
     const exitCode = await waitForChildExit(child);
+    assertNoFatalStartupOutput(stderr);
     assert.equal(exitCode, 0, '打包程序在主窗口 ready 后未正常退出');
 
     process.stdout.write(

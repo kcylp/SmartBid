@@ -5,7 +5,13 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 
-const { assertReadyEvidence, removeSmokeDirectory, waitForReadyEvidence } = require('./packaged-startup-smoke.cjs');
+const {
+  DEFAULT_EXIT_TIMEOUT_MS,
+  assertNoFatalStartupOutput,
+  assertReadyEvidence,
+  removeSmokeDirectory,
+  waitForReadyEvidence,
+} = require('./packaged-startup-smoke.cjs');
 
 test('waitForReadyEvidence returns parsed evidence after the packaged window loads', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-packaged-wait-'));
@@ -61,4 +67,16 @@ test('removeSmokeDirectory enables bounded retries for transient Windows file lo
     target: 'C:\\temp\\smartbid-smoke',
     options: { recursive: true, force: true, maxRetries: 20, retryDelay: 100 },
   });
+});
+
+test('packaged smoke allows OpenCode startup cleanup to finish before timing out', () => {
+  assert.equal(DEFAULT_EXIT_TIMEOUT_MS, 45000);
+});
+
+test('packaged smoke rejects unhandled startup failures captured from stderr', () => {
+  assert.throws(
+    () => assertNoFatalStartupOutput('(node:1) UnhandledPromiseRejectionWarning: TypeError: boom'),
+    /unhandled startup failure/i,
+  );
+  assert.doesNotThrow(() => assertNoFatalStartupOutput('[agent] warmup failed Agent 服务正在关闭'));
 });

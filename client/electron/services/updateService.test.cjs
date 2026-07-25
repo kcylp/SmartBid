@@ -61,3 +61,25 @@ test('Windows update check does not download when electron-updater reports curre
   assert.equal(downloadCalls, 0);
   assert.deepEqual(result, { enabled: true, updateAvailable: false, channel: 'github' });
 });
+
+test('packaged Windows startup configures the provided electron-updater instance', () => {
+  const { setupAutoUpdate } = loadFreshUpdateService();
+  const updater = new EventEmitter();
+  let feedOptions = null;
+
+  updater.setFeedURL = (options) => {
+    feedOptions = options;
+  };
+
+  assert.doesNotThrow(() => setupAutoUpdate({
+    app: { isPackaged: true },
+    mainWindow: { isDestroyed: () => false, setProgressBar() {} },
+    autoUpdater: updater,
+  }));
+  assert.deepEqual(feedOptions, {
+    provider: 'github',
+    owner: 'kcylp',
+    repo: 'CITICHIC-Bid-Client',
+    releaseType: 'release',
+  });
+});

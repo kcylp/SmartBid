@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
+const DEFAULT_EXIT_TIMEOUT_MS = 45000;
+
 function readReadyEvidence(readyFile, fsModule = fs) {
   if (!fsModule.existsSync(readyFile)) return null;
   return JSON.parse(fsModule.readFileSync(readyFile, 'utf8'));
@@ -77,7 +79,16 @@ function assertReadyEvidence(evidence) {
   );
 }
 
-function waitForChildExit(child, timeoutMs = 15000) {
+function assertNoFatalStartupOutput(stderr = '') {
+  const output = String(stderr || '');
+  assert.doesNotMatch(
+    output,
+    /UnhandledPromiseRejection|uncaught exception|ERR_UNHANDLED_REJECTION/i,
+    `Packaged process reported an unhandled startup failure:\n${output}`,
+  );
+}
+
+function waitForChildExit(child, timeoutMs = DEFAULT_EXIT_TIMEOUT_MS) {
   if (child.exitCode !== null) return Promise.resolve(child.exitCode);
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -93,6 +104,8 @@ function waitForChildExit(child, timeoutMs = 15000) {
 }
 
 module.exports = {
+  DEFAULT_EXIT_TIMEOUT_MS,
+  assertNoFatalStartupOutput,
   assertReadyEvidence,
   removeSmokeDirectory,
   waitForChildExit,

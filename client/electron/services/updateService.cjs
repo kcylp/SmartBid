@@ -478,7 +478,7 @@ async function quitAndInstall(options = {}) {
   return { success: false, message: '更新包尚未下载完成，请先检查更新' };
 }
 
-function setupAutoUpdate({ app, mainWindow }) {
+function setupAutoUpdate({ app, mainWindow, autoUpdater: providedAutoUpdater }) {
   if (!app.isPackaged) {
     return;
   }
@@ -486,11 +486,11 @@ function setupAutoUpdate({ app, mainWindow }) {
     return;
   }
 
-  const { autoUpdater } = require('electron-updater');
+  const autoUpdater = providedAutoUpdater || require('electron-updater').autoUpdater;
   autoUpdaterInstance = autoUpdater;
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
-  configureAutoUpdater('github');
+  configureAutoUpdater(autoUpdater);
 
   autoUpdater.on('download-progress', (progress) => {
     const percent = Number(progress?.percent || 0);
