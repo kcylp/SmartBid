@@ -164,6 +164,7 @@ test('project illustration asset URL resolves to the PNG file that was actually 
     });
 
     assert.equal(resolveGeneratedAssetUrl(harness.app, result.assetUrl), path.resolve(result.filePath));
+    assert.equal(result.assetUrl.includes('..'), false);
     assert.equal(fs.readFileSync(result.filePath, 'utf8'), 'project-x-png');
   } finally {
     harness.cleanup();

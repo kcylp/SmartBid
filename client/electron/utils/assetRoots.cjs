@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   getGeneratedImagesDir,
@@ -6,12 +7,12 @@ const {
 } = require('./paths.cjs');
 
 function getAssetRoots(app) {
-  return {
+  return Object.assign(Object.create(null), {
     'generated-images': getGeneratedImagesDir(app),
     'imported-images': getImportedImagesDir(app),
     'image-library': getImageLibraryDir(app),
     branding: path.join(app.getPath('userData'), 'branding'),
-  };
+  });
 }
 
 function hasTraversalSegment(value) {
@@ -35,6 +36,30 @@ function hasTraversalSegment(value) {
   }
 
   return candidate.split(/[\\/]/).some((segment) => segment === '.' || segment === '..');
+}
+
+function isPathInsideDirectory(baseDir, targetPath) {
+  const relative = path.relative(baseDir, targetPath);
+  return relative === '' || (relative && !relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+function staysInsideRealRoot(baseDir, filePath) {
+  if (!fs.existsSync(baseDir)) return true;
+
+  let existingPath = filePath;
+  while (!fs.existsSync(existingPath)) {
+    const parentPath = path.dirname(existingPath);
+    if (parentPath === existingPath) return false;
+    existingPath = parentPath;
+  }
+
+  try {
+    const realBaseDir = fs.realpathSync.native(baseDir);
+    const realExistingPath = fs.realpathSync.native(existingPath);
+    return isPathInsideDirectory(realBaseDir, realExistingPath);
+  } catch {
+    return false;
+  }
 }
 
 function resolveAssetPath(app, value) {
@@ -61,7 +86,11 @@ function resolveAssetPath(app, value) {
 
   const baseDir = path.resolve(rootDir);
   const filePath = path.resolve(baseDir, relativePath);
-  if (filePath === baseDir || !filePath.startsWith(`${baseDir}${path.sep}`)) {
+  if (
+    filePath === baseDir
+    || !isPathInsideDirectory(baseDir, filePath)
+    || !staysInsideRealRoot(baseDir, filePath)
+  ) {
     return null;
   }
 

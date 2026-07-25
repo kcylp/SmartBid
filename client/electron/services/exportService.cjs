@@ -1309,7 +1309,14 @@ function describeImageLoadFailure(source, loaded) {
     return '未知图片来源';
   }
   if (!fs.existsSync(assetPath)) {
-    return '图片文件缺失，请重新生成配图';
+    const assetDomain = new URL(value).hostname;
+    if (assetDomain === 'generated-images') {
+      return '图片文件缺失，请重新生成配图';
+    }
+    if (assetDomain === 'branding') {
+      return '图片文件缺失，请检查品牌配置';
+    }
+    return '图片文件缺失，请重新导入或检查图片资料';
   }
   if (!imageTypeFromPath(assetPath)) {
     return '图片格式不受支持';
