@@ -8,6 +8,68 @@
   overflow: hidden;
 }
 
+.technical-plan-mode-banner {
+  display: flex;
+  min-height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 11px 16px;
+  color: #18363b;
+  background: #eef8f9;
+  border: 1px solid #b9dce0;
+  border-left: 5px solid #126070;
+  border-radius: 7px;
+}
+
+.technical-plan-mode-banner-copy {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 3px 10px;
+}
+
+.technical-plan-mode-banner-copy span {
+  color: #126070;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.technical-plan-mode-banner-copy strong {
+  color: #18363b;
+  font-size: 17px;
+}
+
+.technical-plan-mode-banner-copy small {
+  grid-column: 1 / 3;
+  color: #527078;
+  font-size: 12px;
+}
+
+.technical-plan-mode-banner-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 3px;
+  background: #dceef0;
+  border: 1px solid #c1dfe2;
+  border-radius: 7px;
+}
+
+.technical-plan-mode-banner-status span {
+  min-height: 30px;
+  padding: 7px 10px;
+  color: #617980;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.technical-plan-mode-banner-status span.is-active {
+  color: #ffffff;
+  background: #126070;
+}
+
 .plan-step-body {
   display: grid;
   gap: 16px;

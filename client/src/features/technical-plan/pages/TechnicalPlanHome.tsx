@@ -1301,6 +1301,18 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
     <div className="page-stack technical-workbench">
       <DocumentWritingWorkbench kind="technical" defaultExpanded={false} />
 
+      <section className="technical-plan-mode-banner" aria-label="当前技术方案流程">
+        <div className="technical-plan-mode-banner-copy">
+          <span>当前文档：技术方案</span>
+          <strong>{workflowLabel(workflowKind)}</strong>
+          <small>技术路线、系统功能与实施方案</small>
+        </div>
+        <div className="technical-plan-mode-banner-status" aria-label="技术方案流程类型">
+          <span className={workflowKind === 'technical-plan' ? 'is-active' : ''}>生成技术方案</span>
+          <span className={workflowKind === 'existing-plan-expansion' ? 'is-active' : ''}>已有方案扩写</span>
+        </div>
+      </section>
+
       {state.step === 'document-analysis' && (
         <DocumentAnalysisPage
           workflowKind={workflowKind}

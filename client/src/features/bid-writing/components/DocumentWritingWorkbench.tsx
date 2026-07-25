@@ -12,6 +12,7 @@ import { canExportFormalWordFromWorkbench } from '../services/formalExportPolicy
 import { buildBusinessDraftOutline } from '../services/businessDraftOutline.mjs';
 import { getBrandDisplay, useBrand } from '../../platform/brandContext';
 import { useSession } from '../../platform/sessionContext';
+import { DOCUMENT_MODE_OPTIONS } from '../../../shared/services/documentModeEntry.mjs';
 
 interface DocumentWritingWorkbenchProps {
   kind: BidWritingKind;
@@ -194,6 +195,7 @@ function formatFileSize(size = 0) {
 
 function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' }: DocumentWritingWorkbenchProps) {
   const copy = workbenchCopy[kind];
+  const modeCopy = DOCUMENT_MODE_OPTIONS[kind];
   const roles = roleOptions[kind];
   const allowFormalWordExport = canExportFormalWordFromWorkbench(kind);
   const { session } = useSession();
@@ -765,6 +767,10 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
     <section className={`bid-writing-workbench is-${kind} ${expanded ? 'is-expanded' : 'is-collapsed'}`}>
       <header className="bid-writing-header">
         <div className="bid-writing-title-block">
+          <div className="bid-writing-mode-badge">
+            <strong>{modeCopy.badgeLabel}</strong>
+            <span>{modeCopy.hint}</span>
+          </div>
           <span className="bid-writing-kicker">资料驱动写作</span>
           <h2>{copy.title}</h2>
           <div className="bid-writing-summary" aria-label="工作台状态">
