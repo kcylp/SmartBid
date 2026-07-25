@@ -27,8 +27,8 @@ function readInitialCollapsedState() {
 
 const navigationIcons: Record<SectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
   'bid-generation': BidGenerationIcon,
-  'technical-plan': DocumentIcon,
-  'existing-plan-expansion': DocumentIcon,
+  'technical-plan': TechnicalPlanIcon,
+  'existing-plan-expansion': ExpansionIcon,
   'business-bid': BriefcaseIcon,
   'knowledge-base': ArchiveIcon,
   'document-knowledge-base': ArchiveIcon,
@@ -378,6 +378,31 @@ function DocumentIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M13.5 4v4.35h4.25" />
       <path d="M9.5 12.2h5" />
       <path d="M9.5 15.7h4" />
+    </svg>
+  );
+}
+
+function TechnicalPlanIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+      <path d="M6.5 4.2h11v15.6h-11z" />
+      <path d="M9 8h6" />
+      <path d="M9 11.4h3.2" />
+      <path d="m13.2 15.6 1.7 1.7 3.2-3.7" />
+    </svg>
+  );
+}
+
+function ExpansionIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+      <path d="M5.2 6.2h8.7v5.7H5.2z" />
+      <path d="M8.9 15.3h9.8" />
+      <path d="M8.9 18.5h6.5" />
+      <path d="M16 5.3h2.7V8" />
+      <path d="m13.7 10.3 4.7-4.7" />
+      <path d="M5.2 15.3h1.3" />
+      <path d="M5.2 18.5h1.3" />
     </svg>
   );
 }
