@@ -104,6 +104,23 @@ test('keeps numbered factual lists as body content during Chinese numbering fall
   assert.equal(result.outline[0].children?.[0].content, '1. 工期 90 天\n2. 质保期 24 个月');
 });
 
+test('keeps parenthesized factual lines as body while preserving a real Chinese heading', () => {
+  const result = buildBusinessDraftOutline([
+    '一、履约安排',
+    '（1）工期 90 天',
+    '（一）90 个日历日',
+    '（一）项目概述',
+    '项目正文。',
+    '二、报价说明',
+    '报价正文。',
+  ].join('\n'), '商务标');
+
+  assert.equal(result.strategy, 'chinese-numbering');
+  assert.equal(result.outline[0].content, '（1）工期 90 天\n（一）90 个日历日');
+  assert.equal(result.outline[0].children?.[0].title, '项目概述');
+  assert.equal(result.outline[0].children?.[0].content, '项目正文。');
+});
+
 test('uses one chapter and returns the required UI warning when no structure exists', () => {
   const result = buildBusinessDraftOutline('这是没有章节标题的完整商务标草稿。', '商务标文件');
 
