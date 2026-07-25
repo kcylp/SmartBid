@@ -59,7 +59,7 @@ async function createFixture(t, options = {}) {
   const zipEntries = {
     'SmartBid.exe': Buffer.from('portable executable'),
     'resources/app.asar': fs.readFileSync(asarPath),
-    'resources/app-update.yml': Buffer.from('provider: github\nowner: kcylp\nrepo: CITICHIC-Bid-Client\n'),
+    'resources/app-update.yml': Buffer.from('provider: github\nowner: kcylp\nrepo: SmartBid\n'),
     'resources/opencode/win32-x64/opencode.exe': Buffer.from('opencode'),
     'resources/opencode-tools/win32-x64/bin/rg.exe': Buffer.from('rg'),
     'resources/opencode-tools/win32-x64/bin/fd.exe': Buffer.from('fd'),

@@ -9,11 +9,13 @@ function read(relativePath) {
   return fs.readFileSync(path.join(clientRoot, relativePath), 'utf8');
 }
 
-test('build identity is neutral SmartBid while updates stay on the approved kcylp repository', () => {
+test('build identity and all customer-facing update links use kcylp/SmartBid', () => {
   const packageJson = JSON.parse(read('package.json'));
   const attestation = JSON.parse(read('electron/resources/build-attestation.json'));
   const generator = read('scripts/generate-build-attestation.cjs');
   const updateService = read('electron/services/updateService.cjs');
+  const licensePrompt = read('src/app/LicenseStatusPrompt.tsx');
+  const aboutSettings = read('src/features/settings/components/AboutSettingsSection.tsx');
 
   assert.equal(packageJson.name, 'smartbid-client');
   assert.equal(packageJson.description, '智能投标工作台桌面客户端');
@@ -23,8 +25,18 @@ test('build identity is neutral SmartBid while updates stay on the approved kcyl
   assert.equal(packageJson.build.copyright, 'Copyright © 2026 kcylp');
   assert.equal(packageJson.build.artifactName, 'SmartBid-${version}-${os}-${arch}.${ext}');
   assert.equal(packageJson.build.publish[0].owner, 'kcylp');
-  assert.equal(packageJson.build.publish[0].repo, 'CITICHIC-Bid-Client');
-  assert.match(updateService, /kcylp\/CITICHIC-Bid-Client/);
+  assert.equal(packageJson.build.publish[0].repo, 'SmartBid');
+  assert.match(updateService, /kcylp\/SmartBid/);
+  assert.match(licensePrompt, /github\.com\/kcylp\/SmartBid/);
+  assert.match(aboutSettings, /github\.com\/kcylp\/SmartBid/);
+
+  const activeRepositorySources = [
+    JSON.stringify(packageJson.build.publish),
+    updateService,
+    licensePrompt,
+    aboutSettings,
+  ].join('\\n');
+  assert.doesNotMatch(activeRepositorySources, /CITICHIC-Bid-Client/);
 
   assert.equal(attestation.projectName, 'smartbid-client');
   assert.equal(attestation.appId, 'com.smartbid.workbench');

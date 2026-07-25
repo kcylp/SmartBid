@@ -12,7 +12,7 @@ interface AboutSettingsSectionProps {
   onOpenLicenseActivation: () => void;
 }
 
-const SOURCE_REPOSITORY = 'https://github.com/kcylp/CITICHIC-Bid-Client';
+const SOURCE_REPOSITORY = 'https://github.com/kcylp/SmartBid';
 
 function AboutSettingsSection({
   appVersion,
@@ -79,7 +79,7 @@ function AboutSettingsSection({
             <li className="about-links-item">
               <span className="about-links-label">公开源代码与更新仓库</span>
               <a className="about-links-value is-link" href={SOURCE_REPOSITORY} target="_blank" rel="noreferrer">
-                kcylp/CITICHIC-Bid-Client
+                kcylp/SmartBid
               </a>
             </li>
             <li className="about-links-item">

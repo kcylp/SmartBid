@@ -9,8 +9,8 @@
 ## 本地开发
 
 ```powershell
-git clone https://github.com/kcylp/CITICHIC-Bid-Client.git
-cd CITICHIC-Bid-Client\client
+git clone https://github.com/kcylp/SmartBid.git
+cd SmartBid\client
 npm ci
 npm run dev
 ```

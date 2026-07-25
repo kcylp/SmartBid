@@ -13,7 +13,7 @@
 - Electron 主进程：`client\electron\main.cjs`
 - IPC：`client\electron\ipc\`
 - 服务层：`client\electron\services\`
-- GitHub 仓库：`https://github.com/kcylp/CITICHIC-Bid-Client`
+- GitHub 仓库：`https://github.com/kcylp/SmartBid`
 - 当前审核基线：`v1.0.2` / commit `9e41556`
 
 ## 下一代架构在哪里

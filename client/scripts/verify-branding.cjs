@@ -21,7 +21,7 @@ const EXPECTED_IDENTITY = {
   productName: 'SmartBid',
   appId: 'com.smartbid.workbench',
   owner: 'kcylp',
-  repo: 'CITICHIC-Bid-Client',
+  repo: 'SmartBid',
 };
 
 function toPosix(relativePath) {

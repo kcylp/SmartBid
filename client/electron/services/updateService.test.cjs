@@ -79,7 +79,7 @@ test('packaged Windows startup configures the provided electron-updater instance
   assert.deepEqual(feedOptions, {
     provider: 'github',
     owner: 'kcylp',
-    repo: 'CITICHIC-Bid-Client',
+    repo: 'SmartBid',
     releaseType: 'release',
   });
 });

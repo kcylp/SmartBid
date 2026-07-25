@@ -27,7 +27,7 @@ Release date: `2026-07-23`
 
 Official builds are published at:
 
-`https://github.com/kcylp/CITICHIC-Bid-Client/releases`
+`https://github.com/kcylp/SmartBid/releases`
 
 Release assets include the Windows installer, portable ZIP, `latest.yml`, and blockmap files required by the desktop updater.
 
@@ -36,8 +36,8 @@ No personal API keys are bundled. Each user configures their own endpoint, key, 
 ## Development
 
 ```powershell
-git clone https://github.com/kcylp/CITICHIC-Bid-Client.git
-cd CITICHIC-Bid-Client\client
+git clone https://github.com/kcylp/SmartBid.git
+cd SmartBid\client
 npm ci
 npm run dev
 ```

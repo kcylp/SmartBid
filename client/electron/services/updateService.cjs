@@ -3,12 +3,12 @@ const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
 
-const GITHUB_RELEASE_API = 'https://api.github.com/repos/kcylp/CITICHIC-Bid-Client/releases/latest';
-const GITHUB_RELEASE_DOWNLOAD_URL = 'https://github.com/kcylp/CITICHIC-Bid-Client/releases/latest';
+const GITHUB_RELEASE_API = 'https://api.github.com/repos/kcylp/SmartBid/releases/latest';
+const GITHUB_RELEASE_DOWNLOAD_URL = 'https://github.com/kcylp/SmartBid/releases/latest';
 const GITHUB_PROVIDER_OPTIONS = {
   provider: 'github',
   owner: 'kcylp',
-  repo: 'CITICHIC-Bid-Client',
+  repo: 'SmartBid',
   releaseType: 'release',
 };
 

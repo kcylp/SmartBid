@@ -8,13 +8,13 @@
 
 - 项目根目录：`C:\Users\lenovo\Documents\Codex\2026-07-17\ni-ha\work\CITICHIC-Bid-Client`
 - 客户端源码：`C:\Users\lenovo\Documents\Codex\2026-07-17\ni-ha\work\CITICHIC-Bid-Client\client`
-- GitHub 仓库：`https://github.com/kcylp/CITICHIC-Bid-Client`
+- GitHub 仓库：`https://github.com/kcylp/SmartBid`
 - 当前分支：`main`
 - 当前提交：`9e41556 release: v1.0.2 Word export and project isolation`
 - 当前标签：`v1.0.2`
 - 当前版本：`client/package.json = 1.0.2`
 
-严禁把 `cc-switch-src`、`FB208/OpenBidKit_Yibiao` 或任何旧仓库当成本项目源码。后续更新源只能指向 `kcylp/CITICHIC-Bid-Client`。
+严禁把 `cc-switch-src`、`FB208/OpenBidKit_Yibiao` 或任何旧仓库当成本项目源码。后续更新源只能指向 `kcylp/SmartBid`。
 
 本机已有 `v1.0.2` 发行资产：
 
@@ -140,7 +140,7 @@ API Key 由用户输入并存于本机配置，不应写入源码、测试、构
 | 废标检查 | 专项可用 | 可作为 review finding 的输入，不应单独承担全项目需求追溯。 |
 | 知识库/图片库 | 基础资料库 | 尚未形成结构化企业资质、版本、到期日、事实和项目推荐。 |
 | 登录与管理员重置 | 已实现 | 本机重置管理员密码并保留业务数据，需继续回归会话失效边界。 |
-| 自动更新 | 基础链路已实现 | 指向 `kcylp/CITICHIC-Bid-Client`；商业发布仍缺代码签名。 |
+| 自动更新 | 基础链路已实现 | 指向 `kcylp/SmartBid`；商业发布仍缺代码签名。 |
 
 ## 6. 当前关键缺口
 

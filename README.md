@@ -28,7 +28,7 @@
 
 正式版本在本仓库的 **Releases** 页面发布：
 
-`https://github.com/kcylp/CITICHIC-Bid-Client/releases`
+`https://github.com/kcylp/SmartBid/releases`
 
 发布资产包括：
 
@@ -41,8 +41,8 @@
 ## 本地开发
 
 ```powershell
-git clone https://github.com/kcylp/CITICHIC-Bid-Client.git
-cd CITICHIC-Bid-Client\client
+git clone https://github.com/kcylp/SmartBid.git
+cd SmartBid\client
 npm ci
 npm run dev
 ```
