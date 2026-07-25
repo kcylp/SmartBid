@@ -58,6 +58,10 @@ test('managed brand logos resolve through the hardened local asset protocol', as
   assert.equal(toBrandLogoUrl('C:\\outside\\logo.png'), '');
   assert.equal(toBrandLogoUrl('citichic-asset://branding/platform/logo.png'), 'citichic-asset://branding/platform/logo.png');
 
+  const assetRoots = read('electron/utils/assetRoots.cjs');
+  assert.match(assetRoots, /branding:\s*path\.join\(app\.getPath\(['"]userData['"]\), ['"]branding['"]\)/);
+
   const main = read('electron/main.cjs');
-  assert.match(main, /['"]branding['"]:\s*path\.join\(app\.getPath\(['"]userData['"]\), ['"]branding['"]\)/);
+  assert.match(main, /getAssetRoots\(app\)/);
+  assert.match(main, /resolveAssetPath\(app,\s*request\.url\)/);
 });

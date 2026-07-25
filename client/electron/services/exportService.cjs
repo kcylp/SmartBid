@@ -6,9 +6,9 @@ const { app, dialog, nativeImage } = require('electron');
 const cheerio = require('cheerio');
 const AdmZip = require('adm-zip');
 const { imageSize } = require('image-size');
+const { getAssetRoots, resolveAssetPath } = require('../utils/assetRoots.cjs');
 const { compactLogError, createDeveloperLogger, textMetrics } = require('../utils/developerLog.cjs');
 const { getMermaidCacheEntry, saveMermaidCacheImage } = require('../utils/mermaidCache.cjs');
-const { getGeneratedImagesDir, getImportedImagesDir } = require('../utils/paths.cjs');
 const { REMOTE_IMAGE_RETRY_ATTEMPTS, REMOTE_IMAGE_RETRY_DELAY_MS } = require('../utils/remoteImageRetry.cjs');
 const { renderMarkdownHtml } = require('../utils/renderMarkdownHtml.cjs');
 const { getLocalImageRenderService } = require('./localImageRenderService.cjs');
@@ -1210,29 +1210,6 @@ function normalizeImageForDocx(loaded) {
   return { buffer: image.toPNG(), type: 'png' };
 }
 
-function resolveAssetImagePath(url) {
-  if (!app?.getPath) return null;
-
-  const assetUrl = new URL(url);
-  const assetRoots = {
-    'generated-images': getGeneratedImagesDir(app),
-    'imported-images': getImportedImagesDir(app),
-  };
-  const rootDir = assetRoots[assetUrl.hostname];
-  if (!rootDir) return null;
-
-  const relativePath = decodeURIComponent(assetUrl.pathname.replace(/^\/+/, ''));
-  if (!relativePath) return null;
-
-  const baseDir = path.resolve(rootDir);
-  const resolvedPath = path.resolve(baseDir, relativePath);
-  if (resolvedPath !== baseDir && !resolvedPath.startsWith(`${baseDir}${path.sep}`)) {
-    return null;
-  }
-
-  return resolvedPath;
-}
-
 async function loadImage(source, context = {}) {
   const url = String(source || '').trim();
   if (!url) return null;
@@ -1246,7 +1223,7 @@ async function loadImage(source, context = {}) {
   }
 
   if (/^citichic-asset:\/\//i.test(url)) {
-    const assetPath = resolveAssetImagePath(url);
+    const assetPath = resolveAssetPath(app, url);
     if (!assetPath || !fs.existsSync(assetPath)) {
       return null;
     }
@@ -1306,6 +1283,39 @@ async function loadImageWithRetry(source, context = {}, options = {}) {
   }
 
   return null;
+}
+
+function describeImageLoadFailure(source, loaded) {
+  if (loaded?.buffer && !loaded.type) {
+    return '图片格式不受支持';
+  }
+
+  const value = String(source || '').trim();
+  if (!/^citichic-asset:\/\//i.test(value)) {
+    return '未找到可用图片数据';
+  }
+
+  try {
+    const assetUrl = new URL(value);
+    if (!getAssetRoots(app)[assetUrl.hostname]) {
+      return '未知图片来源';
+    }
+  } catch {
+    return '未知图片来源';
+  }
+
+  const assetPath = resolveAssetPath(app, value);
+  if (!assetPath) {
+    return '未知图片来源';
+  }
+  if (!fs.existsSync(assetPath)) {
+    return '图片文件缺失，请重新生成配图';
+  }
+  if (!imageTypeFromPath(assetPath)) {
+    return '图片格式不受支持';
+  }
+
+  return '未找到可用图片数据';
 }
 
 async function resolveMermaidImageForExport(code, context = {}, options = {}) {
@@ -1396,13 +1406,14 @@ async function imageRunFromNode(node, context, options = {}) {
     return textRun(`[${message}]`, { color: 'C83220' });
   }
   if (!loaded?.buffer || !loaded.type) {
-    const message = `图片无法导出：${imageLabel}，未找到可用图片数据`;
+    const reason = describeImageLoadFailure(node.url, loaded);
+    const message = `图片无法导出：${imageLabel}，${reason}`;
     addWarning(context, message);
     writeExportLog(context, 'export.image.error', {
       image_index: imageIndex,
       label: imageLabel,
       phase: 'load',
-      reason: 'missing_image_data',
+      reason,
     });
     return textRun(`[${message}]`, { color: 'C83220' });
   }

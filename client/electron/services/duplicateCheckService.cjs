@@ -7,7 +7,8 @@ const CFB = require('cfb');
 const cheerio = require('cheerio');
 const iconv = require('iconv-lite');
 const { PDFParse } = require('pdf-parse');
-const { getDuplicateCheckContentDir, getGeneratedImagesDir, getImportedImagesDir } = require('../utils/paths.cjs');
+const { resolveAssetPath: resolveRegisteredAssetPath } = require('../utils/assetRoots.cjs');
+const { getDuplicateCheckContentDir } = require('../utils/paths.cjs');
 const { compactLogError, createDeveloperLogger, textMetrics } = require('../utils/developerLog.cjs');
 const { normalizeDocumentParseError } = require('./documentParseErrors.cjs');
 const { parseDocumentWithConfig } = require('./fileService.cjs');
@@ -2067,33 +2068,13 @@ function extractImageOccurrences(markdown) {
   return occurrences;
 }
 
-function isPathInsideDirectory(baseDir, targetPath) {
-  const relative = path.relative(baseDir, targetPath);
-  return relative === '' || (relative && !relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
-function resolveAssetPath(app, value) {
-  const url = new URL(value);
-  const roots = {
-    'generated-images': getGeneratedImagesDir(app),
-    'imported-images': getImportedImagesDir(app),
-  };
-  const rootDir = roots[url.hostname];
-  if (!rootDir) return '';
-  const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
-  if (!relativePath) return '';
-  const baseDir = path.resolve(rootDir);
-  const filePath = path.resolve(baseDir, relativePath);
-  return isPathInsideDirectory(baseDir, filePath) && filePath !== baseDir ? filePath : '';
-}
-
 async function readImageTargetBuffer(app, target) {
   const value = String(target || '').trim();
   if (!value) return null;
   const dataMatch = value.match(/^data:image\/[^;]+;base64,(?<data>[A-Za-z0-9+/=\s]+)$/i);
   if (dataMatch?.groups?.data) return Buffer.from(dataMatch.groups.data.replace(/\s+/g, ''), 'base64');
   if (/^citichic-asset:\/\//i.test(value)) {
-    const filePath = resolveAssetPath(app, value);
+    const filePath = resolveRegisteredAssetPath(app, value) || '';
     return filePath ? fs.readFile(filePath) : null;
   }
   if (/^file:\/\//i.test(value)) {

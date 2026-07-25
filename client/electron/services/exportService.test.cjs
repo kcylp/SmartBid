@@ -191,6 +191,91 @@ test('technical outline keeps nested heading levels without adding a body paragr
   assert.match(documentXml, /采用分层控制架构/);
 });
 
+test('Word export identifies an unknown registered-asset source', async () => {
+  const { buildDocxResult } = loadServiceWithElectronMock(async () => ({ canceled: true }));
+  const result = await buildDocxResult(minimalPayload({
+    outline: [{
+      id: 'chapter-1',
+      title: 'Overview',
+      content: '![Unknown diagram](citichic-asset://unknown/diagram.png)',
+    }],
+  }));
+
+  assert.ok(result.warnings.some((warning) => warning.includes('未知图片来源')), result.warnings.join('\n'));
+});
+
+test('Word export tells the user to regenerate a missing generated illustration', async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-missing-asset-'));
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  const { buildDocxResult } = loadServiceWithElectronMock(
+    async () => ({ canceled: true }),
+    () => userDataDir,
+  );
+  const result = await buildDocxResult(minimalPayload({
+    outline: [{
+      id: 'chapter-1',
+      title: 'Overview',
+      content: '![Missing diagram](citichic-asset://generated-images/technical-plan/missing.png)',
+    }],
+  }));
+
+  assert.ok(
+    result.warnings.some((warning) => warning.includes('图片文件缺失，请重新生成配图')),
+    result.warnings.join('\n'),
+  );
+});
+
+test('Word export identifies an unsupported local asset image format', async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-unsupported-asset-'));
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  const assetPath = path.join(userDataDir, 'workspace', 'generated-images', 'diagram.svg');
+  fs.mkdirSync(path.dirname(assetPath), { recursive: true });
+  fs.writeFileSync(assetPath, '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8');
+  const { buildDocxResult } = loadServiceWithElectronMock(
+    async () => ({ canceled: true }),
+    () => userDataDir,
+  );
+  const result = await buildDocxResult(minimalPayload({
+    outline: [{
+      id: 'chapter-1',
+      title: 'Overview',
+      content: '![Unsupported diagram](citichic-asset://generated-images/diagram.svg)',
+    }],
+  }));
+
+  assert.ok(result.warnings.some((warning) => warning.includes('图片格式不受支持')), result.warnings.join('\n'));
+});
+
+test('Word export embeds a generated project illustration from its registered asset URL', async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbid-generated-asset-'));
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  const relativePath = 'technical-plan/projects/project-hash/illustrations/revision-1/diagram.png';
+  const assetPath = path.join(userDataDir, 'workspace', 'generated-images', ...relativePath.split('/'));
+  fs.mkdirSync(path.dirname(assetPath), { recursive: true });
+  fs.writeFileSync(
+    assetPath,
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+  );
+  const { buildDocxResult } = loadServiceWithElectronMock(
+    async () => ({ canceled: true }),
+    () => userDataDir,
+  );
+  const result = await buildDocxResult(minimalPayload({
+    outline: [{
+      id: 'chapter-1',
+      title: 'Overview',
+      content: `![Generated diagram](citichic-asset://generated-images/${relativePath})`,
+    }],
+  }));
+  const zip = new AdmZip(result.buffer);
+  const mediaEntries = zip.getEntries().filter((entry) => entry.entryName.startsWith('word/media/'));
+  const relationships = zip.readAsText('word/_rels/document.xml.rels');
+
+  assert.deepEqual(result.warnings, []);
+  assert.ok(mediaEntries.length > 0, 'generated project illustration should be embedded in word/media');
+  assert.match(relationships, /Target="media\/[^"]+"/);
+});
+
 test('exportWord enforces docx, writes atomically, validates OOXML, and returns integrity metadata', async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-export-test-'));
   t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));

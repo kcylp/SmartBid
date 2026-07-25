@@ -4,7 +4,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { registerIpcHandlers } = require('./ipc/index.cjs');
 const { setupAutoUpdate, checkAndDownloadUpdate, triggerUpdateDownload, quitAndInstall, getLatestVersion, getUpdateDownloadUrl } = require('./services/updateService.cjs');
-const { getConfigFilePath, getGeneratedImagesDir, getGpuStartupProbePath, getImageLibraryDir, getImportedImagesDir } = require('./utils/paths.cjs');
+const { getAssetRoots, resolveAssetPath } = require('./utils/assetRoots.cjs');
+const { getConfigFilePath, getGpuStartupProbePath } = require('./utils/paths.cjs');
 const { applySmokeUserDataOverride, registerStartupReadyProbe } = require('./utils/startupReadyProbe.cjs');
 const { fitMainWindowToWorkArea } = require('./windowSizing.cjs');
 
@@ -246,14 +247,7 @@ function registerAssetProtocol() {
   protocol.handle('citichic-asset', (request) => {
     try {
       const url = new URL(request.url);
-      const assetRoots = {
-        'generated-images': getGeneratedImagesDir(app),
-        'imported-images': getImportedImagesDir(app),
-        'image-library': getImageLibraryDir(app),
-        'branding': path.join(app.getPath('userData'), 'branding'),
-      };
-      const rootDir = assetRoots[url.hostname];
-      if (!rootDir) {
+      if (!getAssetRoots(app)[url.hostname]) {
         return new Response('Not found', { status: 404 });
       }
 
@@ -262,9 +256,8 @@ function registerAssetProtocol() {
         return new Response('Not found', { status: 404 });
       }
 
-      const baseDir = path.resolve(rootDir);
-      const filePath = path.resolve(baseDir, relativePath);
-      if (filePath !== baseDir && !filePath.startsWith(`${baseDir}${path.sep}`)) {
+      const filePath = resolveAssetPath(app, request.url);
+      if (!filePath) {
         return new Response('Forbidden', { status: 403 });
       }
 
