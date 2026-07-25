@@ -4,7 +4,7 @@ export type TechnicalPlanStep = 'document-analysis' | 'bid-analysis' | 'outline-
 export type TechnicalPlanWorkflowKind = 'technical-plan' | 'existing-plan-expansion';
 export type OriginalPlanUsage = 'unknown' | 'same-project-draft' | 'cross-project-reference';
 export type BidAnalysisMode = 'key' | 'full' | 'custom';
-export type BidAnalysisTaskStatus = 'idle' | 'running' | 'success' | 'error';
+export type BidAnalysisTaskStatus = 'idle' | 'running' | 'success' | 'not_found' | 'error';
 export type BidSectionMode = 'single' | 'multiple';
 export type BidSectionExtractionStatus = 'idle' | 'running' | 'success' | 'error';
 export type BackgroundTaskType = 'bid-section-extraction' | 'bid-analysis' | 'outline-generation' | 'global-facts-generation' | 'content-generation';
@@ -271,6 +271,8 @@ export interface TechnicalPlanState {
   techRequirements: string;
   bidAnalysisMode: BidAnalysisMode;
   bidAnalysisSelectedTaskIds: string[];
+  bidAnalysisSkipped: boolean;
+  bidAnalysisSkippedAt: string | null;
   bidAnalysisTasks: BidAnalysisTasks;
   bidAnalysisProgress: number;
   bidSectionMode: BidSectionMode;

@@ -686,6 +686,10 @@
   color: #137a43;
 }
 
+.bid-analysis-task-item.is-not_found em {
+  color: #6b7280;
+}
+
 .bid-analysis-task-item.is-error em {
   color: #c83220;
 }
@@ -747,6 +751,11 @@
 .bid-analysis-status.is-success {
   color: #137a43;
   background: rgba(19, 122, 67, 0.1);
+}
+
+.bid-analysis-status.is-not_found {
+  color: #5f6877;
+  background: rgba(95, 104, 119, 0.1);
 }
 
 .bid-analysis-status.is-error {
@@ -983,7 +992,7 @@
   transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
 
-.bid-analysis-config-item:hover:not(.is-required) {
+.bid-analysis-config-item:hover {
   background: #ffffff;
   border-color: rgba(var(--citichic-brand-primary-rgb), 0.22);
 }
@@ -992,10 +1001,6 @@
   background: linear-gradient(135deg, rgba(var(--citichic-brand-primary-rgb), 0.1), rgba(124, 58, 237, 0.08));
   border-color: rgba(var(--citichic-brand-primary-rgb), 0.3);
   box-shadow: 0 10px 26px rgba(var(--citichic-brand-primary-rgb), 0.1);
-}
-
-.bid-analysis-config-item.is-required {
-  cursor: default;
 }
 
 .bid-analysis-config-item input {

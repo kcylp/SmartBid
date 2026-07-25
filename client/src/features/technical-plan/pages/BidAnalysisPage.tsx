@@ -10,6 +10,8 @@ interface BidAnalysisPageProps {
   hasTenderFile: boolean;
   mode: BidAnalysisMode;
   selectedTaskIds: string[];
+  skipped: boolean;
+  skippedAt: string | null;
   bidSectionMode: BidSectionMode;
   bidSections: DetectedBidSection[];
   bidSectionExtractionTask?: BackgroundTaskState;
@@ -26,7 +28,7 @@ interface BidAnalysisPageProps {
 const modeOptions: Array<{ id: 'key' | 'full'; title: string; badge: string }> = [
   {
     id: 'key',
-    title: '只解析关键项',
+    title: '解析推荐项',
     badge: '默认',
   },
   {
@@ -37,12 +39,12 @@ const modeOptions: Array<{ id: 'key' | 'full'; title: string; badge: string }> =
 ];
 
 const allBidAnalysisTaskIds = bidAnalysisTasks.map((task) => task.id);
-const requiredBidAnalysisTaskIds = getBidAnalysisTasks('key').map((task) => task.id);
-const requiredBidAnalysisTaskIdSet = new Set(requiredBidAnalysisTaskIds);
+const recommendedBidAnalysisTaskIds = getBidAnalysisTasks('key').map((task) => task.id);
+const recommendedBidAnalysisTaskIdSet = new Set(recommendedBidAnalysisTaskIds);
 
 function normalizeSelectedTaskIds(taskIds: string[]) {
   const requestedIds = new Set(taskIds);
-  return allBidAnalysisTaskIds.filter((taskId) => requiredBidAnalysisTaskIdSet.has(taskId) || requestedIds.has(taskId));
+  return allBidAnalysisTaskIds.filter((taskId) => requestedIds.has(taskId));
 }
 
 function getSelectedTaskIdsForMode(mode: BidAnalysisMode, taskIds: string[]) {
@@ -52,7 +54,7 @@ function getSelectedTaskIdsForMode(mode: BidAnalysisMode, taskIds: string[]) {
   if (mode === 'custom') {
     return normalizeSelectedTaskIds(taskIds);
   }
-  return requiredBidAnalysisTaskIds;
+  return recommendedBidAnalysisTaskIds;
 }
 
 function getModeForSelection(taskIds: string[]): BidAnalysisMode {
@@ -60,20 +62,23 @@ function getModeForSelection(taskIds: string[]): BidAnalysisMode {
   if (selectedIds.length === allBidAnalysisTaskIds.length) {
     return 'full';
   }
-  if (selectedIds.some((taskId) => !requiredBidAnalysisTaskIdSet.has(taskId))) {
-    return 'custom';
+  if (
+    selectedIds.length === recommendedBidAnalysisTaskIds.length
+    && selectedIds.every((taskId) => recommendedBidAnalysisTaskIdSet.has(taskId))
+  ) {
+    return 'key';
   }
-  return 'key';
+  return 'custom';
 }
 
 function getModeLabel(mode: BidAnalysisMode) {
   if (mode === 'full') return '完整解析';
   if (mode === 'custom') return '自定义解析';
-  return '只解析关键项';
+  return '解析推荐项';
 }
 
 const taskGroups = [
-  { title: '关键项', ids: ['projectOverview', 'techRequirements', 'projectInfo', 'partAInfo', 'deliveryAndServiceRequirements'] },
+  { title: '推荐项', ids: ['projectOverview', 'techRequirements', 'projectInfo', 'partAInfo', 'deliveryAndServiceRequirements'] },
   { title: '采购与响应', ids: ['procurementList', 'responseFileRequirements'] },
   { title: '投标流程', ids: ['keyInfo', 'marginInfo', 'openBid'] },
   { title: '评审要求', ids: ['qualificationReview', 'complianceCheck', 'evaluationBid', 'businessScoring'] },
@@ -84,6 +89,7 @@ const statusLabel: Record<BidAnalysisTaskState['status'], string> = {
   idle: '待解析',
   running: '解析中',
   success: '已完成',
+  not_found: '未发现 / 待补充',
   error: '失败',
 };
 
@@ -200,6 +206,8 @@ function BidAnalysisPage({
   hasTenderFile,
   mode,
   selectedTaskIds,
+  skipped,
+  skippedAt,
   bidSectionMode,
   bidSections,
   bidSectionExtractionTask,
@@ -234,7 +242,6 @@ function BidAnalysisPage({
     const selectedIdSet = new Set(effectiveSelectedTaskIds);
     return bidAnalysisTasks.filter((task) => selectedIdSet.has(task.id));
   }, [effectiveSelectedTaskIds]);
-  const requiredTasks = useMemo(() => getBidAnalysisTasks('key'), []);
   const visibleSelectedTaskId = selectedTasks.some((task) => task.id === selectedTaskId)
     ? selectedTaskId
     : selectedTasks[0]?.id || 'projectOverview';
@@ -245,11 +252,10 @@ function BidAnalysisPage({
   const failedTaskCount = selectedTasks.filter((task) => tasks[task.id]?.status === 'error').length;
   const doneCount = selectedTasks.filter((task) => {
     const status = tasks[task.id]?.status;
-    return status === 'success' || status === 'error';
+    return status === 'success' || status === 'not_found' || status === 'error';
   }).length;
   const sectionTaskRunning = bidSectionExtractionTask?.status === 'running' || bidSectionExtractionTask?.status === 'pausing';
-  const taskRunning = running || fullRerunLocked || sectionTaskRunning || task?.status === 'running';
-  const requiredDone = requiredTasks.every((task) => tasks[task.id]?.status === 'success' && String(tasks[task.id]?.content || '').trim());
+  const taskRunning = running || fullRerunLocked || sectionTaskRunning || task?.status === 'running' || task?.status === 'pausing';
   const isPromptCacheOptimizing = taskRunning
     && selectedTasks.length > 1
     && selectedTasks.some((task) => task.id === 'projectOverview')
@@ -257,9 +263,17 @@ function BidAnalysisPage({
     && doneCount === 0;
   const progressMessage = isPromptCacheOptimizing
     ? '正在优化提示词缓存'
-    : requiredDone && taskRunning
-      ? '关键项已解析完成，等待当前解析任务结束后进入下一步。'
-      : requiredDone ? '招标文件解析任务已结束，可以进入下一步。' : '等待项目概述、技术评分、项目信息、甲方信息和交货服务要求解析成功。';
+    : skipped
+      ? '已跳过招标文件解析，可直接进入目录生成；需要时仍可重新配置并解析。'
+      : selectedTasks.length === 0
+        ? '当前未选择解析项，可以跳过解析直接进入目录生成。'
+        : taskRunning
+          ? '正在解析已选择的内容，未发现的信息会标记为待补充。'
+          : failedTaskCount > 0
+            ? '部分解析项发生异常，请检查 API 配置或网络后重试失败项。'
+            : doneCount === selectedTasks.length
+              ? '所选解析项已处理完成，可以进入目录生成。'
+              : '选择需要提取的信息后开始解析，也可以取消全部选择并直接跳过。';
   const bidSectionConfigLabel = bidSectionMode === 'multiple'
     ? selectedSectionTitle ? `多标段 · ${selectedSectionTitle}` : '多标段 · 待选择'
     : '单标段';
@@ -270,9 +284,9 @@ function BidAnalysisPage({
     const nextTasks = bidAnalysisTasks.filter((task) => selectedIdSet.has(task.id));
     const nextDoneCount = nextTasks.filter((task) => {
       const status = tasks[task.id]?.status;
-      return status === 'success' || status === 'error';
+      return status === 'success' || status === 'not_found' || status === 'error';
     }).length;
-    onProgressChange(Math.round((nextDoneCount / nextTasks.length) * 100));
+    onProgressChange(nextTasks.length ? Math.round((nextDoneCount / nextTasks.length) * 100) : 100);
   };
 
   useEffect(() => {
@@ -327,19 +341,59 @@ function BidAnalysisPage({
     setSettingsOpen(true);
   };
 
-  const saveConfig = async (nextTaskIds = draftSelectedTaskIds, closeDialog = true, nextBidSectionMode = draftBidSectionMode) => {
+  const saveConfig = async (
+    nextTaskIds = draftSelectedTaskIds,
+    closeDialog = true,
+    nextBidSectionMode = draftBidSectionMode,
+    nextSkipped = false,
+  ) => {
     const normalizedTaskIds = normalizeSelectedTaskIds(nextTaskIds);
     const nextMode = getModeForSelection(normalizedTaskIds);
-    const saved = await window.citichic?.technicalPlan.saveBidAnalysisConfig({ mode: nextMode, selectedTaskIds: normalizedTaskIds, bidSectionMode: nextBidSectionMode });
+    const saved = await window.citichic?.technicalPlan.saveBidAnalysisConfig({
+      mode: nextMode,
+      selectedTaskIds: normalizedTaskIds,
+      bidSectionMode: nextBidSectionMode,
+      skipped: nextSkipped,
+    });
     if (saved) {
       onConfigSaved(saved);
     }
     syncProgressForSelection(normalizedTaskIds);
     if (closeDialog) {
       setSettingsOpen(false);
-      showToast('招标文件解析配置已保存', 'success');
+      showToast(nextSkipped ? '已跳过招标文件解析' : '招标文件解析配置已保存', 'success');
     }
     return { mode: nextMode, selectedTaskIds: normalizedTaskIds, bidSectionMode: nextBidSectionMode };
+  };
+
+  const skipBidAnalysis = async () => {
+    if (!hasTenderFile) {
+      showToast('请先上传招标文件', 'info');
+      return;
+    }
+    if (sectionTaskRunning) {
+      showToast('多标段识别任务仍在运行，请等待任务结束', 'info');
+      return;
+    }
+    if (bidSectionMode === 'multiple' && !selectedSectionTitle) {
+      showToast('请先选择本次投标范围', 'info');
+      return;
+    }
+
+    try {
+      setRunning(true);
+      await saveConfig([], false, bidSectionMode, true);
+      const nextState = await window.citichic?.technicalPlan.updateStep('outline-generation');
+      if (nextState) {
+        onConfigSaved(nextState);
+      }
+      setSettingsOpen(false);
+      showToast('已跳过解析，进入目录生成', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '跳过招标文件解析失败', 'error');
+    } finally {
+      setRunning(false);
+    }
   };
 
   const startBidAnalysisOnly = async (taskIds: string[] | undefined, nextTaskIds: string[], nextBidSectionMode: BidSectionMode) => {
@@ -360,7 +414,7 @@ function BidAnalysisPage({
         setFullRerunSeenRunning(false);
         setFullRerunLocked(true);
       }
-      const configState = await saveConfig(normalizedTaskIds, false, nextBidSectionMode);
+      const configState = await saveConfig(normalizedTaskIds, false, nextBidSectionMode, false);
       const config = await window.citichic?.config.load();
       await window.citichic?.tasks.startBidAnalysis({
         mode: configState.mode,
@@ -496,7 +550,7 @@ function BidAnalysisPage({
   };
 
   const toggleDraftTask = (taskId: string) => {
-    if (requiredBidAnalysisTaskIdSet.has(taskId) || taskRunning) {
+    if (taskRunning) {
       return;
     }
 
@@ -512,7 +566,7 @@ function BidAnalysisPage({
   };
 
   const selectPreset = (preset: 'key' | 'full') => {
-    setDraftSelectedTaskIds(preset === 'full' ? allBidAnalysisTaskIds : requiredBidAnalysisTaskIds);
+    setDraftSelectedTaskIds(preset === 'full' ? allBidAnalysisTaskIds : recommendedBidAnalysisTaskIds);
   };
 
   const openSectionSelectorFromConfig = async () => {
@@ -537,20 +591,18 @@ function BidAnalysisPage({
 
   const renderConfigTask = (definition: typeof bidAnalysisTasks[number]) => {
     const selected = normalizeSelectedTaskIds(draftSelectedTaskIds).includes(definition.id);
-    const required = definition.required;
 
     return (
-      <label className={`bid-analysis-config-item${selected ? ' is-selected' : ''}${required ? ' is-required' : ''}`} key={definition.id}>
+      <label className={`bid-analysis-config-item${selected ? ' is-selected' : ''}`} key={definition.id}>
         <input
           type="checkbox"
           checked={selected}
-          disabled={required || taskRunning}
+          disabled={taskRunning}
           onChange={() => toggleDraftTask(definition.id)}
         />
         <span>
           <strong>{definition.label}</strong>
         </span>
-        {required && <em>必选</em>}
       </label>
     );
   };
@@ -570,7 +622,7 @@ function BidAnalysisPage({
         <div>
           <span className="section-kicker">STEP 02</span>
           <strong>招标文件解析</strong>
-          <p>并发解析招标文件，全部选中解析项结束后进入目录生成。</p>
+          <p>按需提取招标信息；只有技术要求时，可取消全部选项后直接进入目录生成。</p>
         </div>
         <div className="bid-analysis-config-chip" title="当前解析配置">
           <span>{configLabel}</span>
@@ -600,12 +652,12 @@ function BidAnalysisPage({
         <aside className="bid-analysis-task-pane" aria-label="解析任务列表">
           <div className="analysis-result-head bid-analysis-task-head">
             <strong>核心信息</strong>
-            <span>{doneCount}/{selectedTasks.length} 项</span>
+            <span>{skipped ? '已跳过' : `${doneCount}/${selectedTasks.length} 项`}</span>
           </div>
           <div className={`content-outline-stats bid-analysis-progress-summary${progressCollapsed ? ' is-collapsed' : ''}`}>
             <button type="button" onClick={() => setProgressCollapsed((prev) => !prev)} aria-expanded={!progressCollapsed}>
               <span>解析进度</span>
-              <strong>{doneCount}/{selectedTasks.length}</strong>
+              <strong>{skipped ? '已跳过' : `${doneCount}/${selectedTasks.length}`}</strong>
               <em>{progressCollapsed ? '展开' : '折叠'}</em>
             </button>
             {!progressCollapsed && (
@@ -639,7 +691,7 @@ function BidAnalysisPage({
                         onClick={() => setSelectedTaskId(task.id)}
                       >
                         <strong>{task.label}</strong>
-                        <small>{content ? `${content.length} 字` : task.description}</small>
+                        <small>{content ? `${content.length} 字` : status === 'not_found' ? '文档中未发现，后续可补充' : task.description}</small>
                         <em>{statusLabel[status]}</em>
                       </button>
                     );
@@ -654,11 +706,11 @@ function BidAnalysisPage({
           <div className="bid-analysis-reader-head">
             <div>
               <span className="section-kicker">解析结果</span>
-              <strong>{activeTask?.label || '解析结果'}</strong>
-              <p>{activeTask?.description || '选择左侧任务查看解析结果。'}</p>
+              <strong>{activeTask?.label || (skipped ? '已跳过招标文件解析' : '未选择解析项')}</strong>
+              <p>{activeTask?.description || (skipped ? '可直接继续生成目录，也可以重新打开配置选择需要解析的内容。' : '打开解析配置选择需要提取的信息，或直接跳过。')}</p>
             </div>
             <div className="bid-analysis-reader-actions">
-              <span className={`bid-analysis-status is-${activeTaskStatus}`}>{statusLabel[activeTaskStatus]}</span>
+              {activeTask && <span className={`bid-analysis-status is-${activeTaskStatus}`}>{statusLabel[activeTaskStatus]}</span>}
               {activeTaskStatus === 'error' && (
                 <button type="button" className="secondary-action" onClick={retryActiveTask} disabled={taskRunning || !hasTenderFile}>重新解析此项</button>
               )}
@@ -678,8 +730,24 @@ function BidAnalysisPage({
             )
           ) : (
             <div className="markdown-empty-state bid-analysis-empty">
-              <strong>{activeTaskStatus === 'error' ? activeTaskState?.error || '解析失败' : '等待解析结果'}</strong>
-              <p>{activeTaskStatus === 'idle' ? '点击开始解析后，左侧任务会并发运行；选择任一任务查看实时输出。' : '正在等待模型返回内容。'}</p>
+              <strong>
+                {activeTaskStatus === 'error'
+                  ? activeTaskState?.error || '解析失败'
+                  : activeTaskStatus === 'not_found'
+                    ? '未发现 / 待补充'
+                    : skipped
+                      ? '本项目已跳过招标文件解析'
+                      : activeTask ? '等待解析结果' : '当前未选择解析项'}
+              </strong>
+              <p>
+                {activeTaskStatus === 'not_found'
+                  ? '上传的文档中没有找到该项信息，不影响进入下一步。'
+                  : skipped
+                    ? `跳过状态已保存${skippedAt ? `（${new Date(skippedAt).toLocaleString('zh-CN', { hour12: false })}）` : ''}，后续仍可重新配置。`
+                    : activeTaskStatus === 'idle'
+                      ? '点击开始解析后，左侧任务会并发运行；选择任一任务查看实时输出。'
+                      : '正在等待模型返回内容。'}
+              </p>
             </div>
           )}
         </article>
@@ -774,11 +842,11 @@ function BidAnalysisPage({
 
               <section className="bid-analysis-config-section">
                 <div className="bid-analysis-config-section-head">
-                  <strong>关键项</strong>
-                  <span>{requiredBidAnalysisTaskIds.length} 项必选</span>
+                  <strong>推荐项</strong>
+                  <span>{recommendedBidAnalysisTaskIds.length} 项，可自由取消</span>
                 </div>
                 <div className="bid-analysis-config-grid">
-                  {bidAnalysisTasks.filter((definition) => definition.required).map(renderConfigTask)}
+                  {bidAnalysisTasks.filter((definition) => recommendedBidAnalysisTaskIdSet.has(definition.id)).map(renderConfigTask)}
                 </div>
               </section>
 
@@ -788,7 +856,7 @@ function BidAnalysisPage({
                   <span>当前共选择 {draftSelectedCount} 项</span>
                 </div>
                 <div className="bid-analysis-config-grid">
-                  {bidAnalysisTasks.filter((definition) => !definition.required).map(renderConfigTask)}
+                  {bidAnalysisTasks.filter((definition) => !recommendedBidAnalysisTaskIdSet.has(definition.id)).map(renderConfigTask)}
                 </div>
               </section>
             </div>
@@ -805,14 +873,25 @@ function BidAnalysisPage({
               >
                 保存配置
               </button>
-              <button
-                type="button"
-                className="primary-action"
-                onClick={() => { void startAnalysis(undefined, draftSelectedTaskIds); }}
-                disabled={taskRunning || !hasTenderFile}
-              >
-                开始解析
-              </button>
+              {draftSelectedCount === 0 ? (
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => { void skipBidAnalysis(); }}
+                  disabled={taskRunning || !hasTenderFile || (draftBidSectionMode === 'multiple' && !selectedSectionTitle)}
+                >
+                  跳过解析，直接下一步
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => { void startAnalysis(undefined, draftSelectedTaskIds); }}
+                  disabled={taskRunning || !hasTenderFile}
+                >
+                  开始解析
+                </button>
+              )}
             </div>
           </Dialog.Content>
         </Dialog.Portal>

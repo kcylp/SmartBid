@@ -5,10 +5,17 @@ export interface BidAnalysisTaskDefinition {
   id: string;
   label: string;
   description: string;
-  required: boolean;
   output: 'markdown' | 'json';
   buildTaskPrompt: () => string;
 }
+
+const recommendedBidAnalysisTaskIds = new Set([
+  'projectOverview',
+  'techRequirements',
+  'projectInfo',
+  'partAInfo',
+  'deliveryAndServiceRequirements',
+]);
 
 function jsonTask(title: string, goals: string, outputJson: string) {
   return `任务：${title}
@@ -31,7 +38,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'projectOverview',
     label: '项目概述',
     description: '提取项目基本信息、背景目的、规模预算、时间安排、实施内容和技术特点。',
-    required: true,
     output: 'markdown',
     buildTaskPrompt: () => `任务：提取并总结项目概述信息。
 
@@ -53,7 +59,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'techRequirements',
     label: '技术评分要求',
     description: '提取技术评分项、权重分值、评分标准和原文位置。',
-    required: true,
     output: 'markdown',
     buildTaskPrompt: () => `任务：提取技术评分要求。
 
@@ -79,7 +84,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'projectInfo',
     label: '项目信息',
     description: '项目名称、编号、类型、预算和地址。',
-    required: true,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取项目信息', '提取项目名称、项目编号、项目类型、项目预算、项目地址。', `{
   "project_name": "项目名称",
@@ -93,7 +97,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'partAInfo',
     label: '甲方信息',
     description: '招标人公司、地址、联系人和电话。',
-    required: true,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取甲方信息', '提取公司名称、地址、联系人、联系电话。', `{
   "company_name": "公司名称",
@@ -106,7 +109,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'deliveryAndServiceRequirements',
     label: '交货和服务要求',
     description: '实施周期、交付范围、地点、验收、质保、售后、响应、培训和文档要求。',
-    required: true,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取交货和服务要求', '提取实施周期/工期/交付期限、交付范围、交付/实施地点、验收要求、质保期、售后服务要求、响应时限、培训要求、资料/文档交付要求。', `{
   "implementation_period": "实施周期/工期/交付期限",
@@ -124,7 +126,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'procurementList',
     label: '采购清单',
     description: '采购内容、数量、规格参数、交付和验收要求。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: () => `任务：提取招标文件、询比文件或采购文件中的采购清单/采购需求信息。
 
@@ -142,7 +143,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'responseFileRequirements',
     label: '响应文件要求',
     description: '响应文件组成、格式模板、签章、递交和偏离表要求。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: () => `任务：提取招标文件、询比文件或采购文件中关于响应文件/投标文件编制与提交的要求。
 
@@ -162,7 +162,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'agentInfo',
     label: '代理机构信息',
     description: '代理机构联系方式和账户信息。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取代理机构信息', '提取代理机构名称、地址、联系人、电话、邮箱和银行账户信息。', `{
   "company_name": "公司名称",
@@ -180,7 +179,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'keyInfo',
     label: '投标关键节点',
     description: '公告、获取文件、递交、截止和开标信息。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取投标关键节点', '提取招标公告发布日期、招标文件获取方式、售价、获取时间、提交地点、截止时间、开标时间、开标地点和其他注意事项。', `{
   "bid_announcement_time": "招标公告发布日期",
@@ -198,7 +196,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'marginInfo',
     label: '投标保证金',
     description: '保证金金额、方式、截止和退还条件。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取投标保证金信息', '提取投标保证金、缴纳方式、截止日期、退还条件、不予退还情形和其他注意事项。', `{
   "bidding_deposit": "投标保证金",
@@ -213,7 +210,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'qualificationReview',
     label: '资格性审查',
     description: '投标人资格条件和资格审查要求。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: () => '任务：提取招标文件中关于投标人资格性审查的信息。整理成方便阅读的 Markdown，不要使用表格；如果原文是表格，请转换为列表。仅输出整理结果。',
   },
@@ -221,7 +217,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'complianceCheck',
     label: '符合性检查',
     description: '文件完整性、有效性、规范和偏差处理要求。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: () => '任务：总结招标文件中关于符合性检查的信息，一般包括文件完整性、文件有效性、文件规范、偏差处理等。整理成 Markdown，不要使用表格；如果原文是表格，请转换为列表。仅输出整理结果。',
   },
@@ -229,7 +224,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'openBid',
     label: '开标要求',
     description: '开标时间地点、参与要求、无效标和流程。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取开标信息', '提取时间地点、参与要求、无效标认定、异议处理、开标流程。开标流程只涉及开标，不涉及评标和定标。', `{
   "time_place": "时间地点",
@@ -243,7 +237,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'evaluationBid',
     label: '评标要求',
     description: '评标委员会、评分构成、方法和原则。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取评标信息', '提取评标委员会组成、职责、评分构成、评标方法类型、评标原则和方法细节、其他评标相关说明。', `{
   "committee": "评标委员会组成",
@@ -258,7 +251,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'businessScoring',
     label: '商务评分要求',
     description: '商务评分因素，为商务方案准备。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: () => '任务：提取招标文件中的商务评分因素，为编写投标文件中的商务方案做准备。保持原文准确性，整理成方便阅读的 Markdown，不要使用表格；如果原文是表格，请转换为列表。仅输出整理结果。',
   },
@@ -266,7 +258,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'discardedBids',
     label: '无效标与废标项',
     description: '投标无效、废标相关风险项。',
-    required: false,
     output: 'markdown',
     buildTaskPrompt: buildInvalidBidAndRejectionItemsPrompt,
   },
@@ -274,7 +265,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'signingProcess',
     label: '合同授予与签订',
     description: '中标公示、合同签订、履约保证金和合同文本。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取合同授予和签订流程', '提取中标公示、合同签订、履约保证金、合同文本等信息。', `{
   "bid_notice": "中标公示",
@@ -287,7 +277,6 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
     id: 'terminationCondition',
     label: '合同解除和终止',
     description: '违约解除、不可抗力、合同终止和争议解决。',
-    required: false,
     output: 'json',
     buildTaskPrompt: () => jsonTask('提取合同解除和终止条件', '提取违约解除、不可抗力、合同终止、争议解决等信息。', `{
   "breach_termination": "违约解除",
@@ -299,7 +288,9 @@ export const bidAnalysisTasks: BidAnalysisTaskDefinition[] = [
 ];
 
 export function getBidAnalysisTasks(mode: BidAnalysisMode) {
-  return mode === 'full' ? bidAnalysisTasks : bidAnalysisTasks.filter((task) => task.required);
+  return mode === 'full'
+    ? bidAnalysisTasks
+    : bidAnalysisTasks.filter((task) => recommendedBidAnalysisTaskIds.has(task.id));
 }
 
 export function getBidAnalysisTaskById(taskId: string) {

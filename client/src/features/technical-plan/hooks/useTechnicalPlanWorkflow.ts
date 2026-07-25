@@ -13,6 +13,8 @@ const initialState: TechnicalPlanState = {
   techRequirements: '',
   bidAnalysisMode: 'key',
   bidAnalysisSelectedTaskIds: [],
+  bidAnalysisSkipped: false,
+  bidAnalysisSkippedAt: null,
   bidAnalysisTasks: {},
   bidAnalysisProgress: 0,
   bidSectionMode: 'single',

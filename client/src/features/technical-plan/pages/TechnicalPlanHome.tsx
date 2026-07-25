@@ -72,6 +72,8 @@ const resetState = {
   techRequirements: '',
   bidAnalysisMode: 'key' as const,
   bidAnalysisSelectedTaskIds: [] as string[],
+  bidAnalysisSkipped: false,
+  bidAnalysisSkippedAt: null,
   bidAnalysisTasks: {},
   bidAnalysisProgress: 0,
   bidSectionMode: 'single' as const,
@@ -1359,6 +1361,8 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
           hasTenderFile={Boolean(state.tenderFile)}
           mode={state.bidAnalysisMode}
           selectedTaskIds={state.bidAnalysisSelectedTaskIds}
+          skipped={state.bidAnalysisSkipped}
+          skippedAt={state.bidAnalysisSkippedAt}
           bidSectionMode={state.bidSectionMode}
           bidSections={state.bidSections}
           bidSectionExtractionTask={state.bidSectionExtractionTask}
