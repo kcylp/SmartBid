@@ -1048,18 +1048,22 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
           .join('；');
         setExportProgress((previous) => ({
           ...previous,
+          open: false,
           running: false,
           progress: 0,
           message: result?.message || '导出前检查发现疑似历史项目事实。',
+          filePath: undefined,
         }));
         const approved = await confirm({
+          title: '导出前需要确认',
           message: '发现疑似沿用历史项目事实：' + findingSummary + (result.preflight.findings.length > 5 ? ' 等' : '') + '。请逐项核对；确认这些内容适用于当前项目后，才能继续导出。',
           tone: 'danger',
           confirmLabel: '已核对，继续导出',
+          cancelLabel: '返回修改',
         });
         if (!approved) {
           setExportProgress(initialExportProgress);
-          showToast('已停止导出，请修正疑似历史项目内容后重试', 'info');
+          showToast('已取消导出，未生成 Word 文件；请修正疑似历史项目内容后重试', 'info');
           return;
         }
         setExportProgress((previous) => ({
@@ -1599,11 +1603,25 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
           <Dialog.Content className="export-progress-card">
             <div className="content-regenerate-card-head">
               <span className="section-kicker">Word 导出</span>
-              <Dialog.Title>{exportProgress.running ? '正在导出 Word' : exportProgress.error ? '导出失败' : '导出完成'}</Dialog.Title>
+              <Dialog.Title>
+                {exportProgress.running
+                  ? '正在导出 Word'
+                  : exportProgress.error
+                    ? '导出失败'
+                    : exportProgress.filePath
+                      ? '导出完成'
+                      : '导出未完成'}
+              </Dialog.Title>
               <Dialog.Description>
-                {exportProgress.mermaidCount > 0
-                  ? `本次包含 ${exportProgress.mermaidCount} 张 Mermaid 图，导出时会在本地转换成 Word 图片。`
-                  : '正在将正文、表格和图片写入 Word 文档。'}
+                {exportProgress.running
+                  ? exportProgress.mermaidCount > 0
+                    ? `本次包含 ${exportProgress.mermaidCount} 张 Mermaid 图，正在本地转换成 Word 图片。`
+                    : '正在将正文、表格和图片写入 Word 文档。'
+                  : exportProgress.error
+                    ? 'Word 文件未生成，请根据下方提示处理后重试。'
+                    : exportProgress.filePath
+                      ? 'Word 文件已保存到本机，可直接打开或核对保存位置。'
+                      : 'Word 文件尚未生成。'}
               </Dialog.Description>
             </div>
             <div className="export-progress-body">
@@ -1616,6 +1634,12 @@ function TechnicalPlanHome({ workflowKind, registerLeaveGuard, onSectionChange }
                   <strong>需要核对</strong>
                   {exportProgress.warnings.slice(0, 4).map((warning) => <small key={warning}>{warning}</small>)}
                   {exportProgress.warnings.length > 4 && <small>还有 {exportProgress.warnings.length - 4} 条图片提示，请打开导出的 Word 核对。</small>}
+                </div>
+              )}
+              {!exportProgress.running && !exportProgress.error && exportProgress.filePath && (
+                <div className="export-output-location">
+                  <strong>保存位置</strong>
+                  <small className="export-output-path" title={exportProgress.filePath}>{exportProgress.filePath}</small>
                 </div>
               )}
             </div>

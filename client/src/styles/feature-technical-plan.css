@@ -2214,6 +2214,29 @@
   font-size: 13px;
 }
 
+.export-output-location {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  background: #f6f8fb;
+  border: 1px solid var(--yb-border-soft);
+  border-radius: 8px;
+}
+
+.export-output-location strong {
+  color: var(--yb-text);
+  font-size: 13px;
+}
+
+.export-output-path {
+  overflow-wrap: anywhere;
+  color: var(--yb-text-soft);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  user-select: text;
+}
+
 .export-warning-list small {
   color: #755110;
   font-size: 12px;

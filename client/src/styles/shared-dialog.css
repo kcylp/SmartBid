@@ -237,7 +237,7 @@
   position: fixed;
   inset: 0;
   background: rgba(14, 18, 28, 0.45);
-  z-index: 90;
+  z-index: 1300;
 }
 
 .app-dialog {
@@ -252,7 +252,7 @@
   border: 1px solid var(--yb-border-soft);
   border-radius: 14px;
   box-shadow: var(--yb-shadow-lg);
-  z-index: 91;
+  z-index: 1301;
 }
 
 .app-dialog-title {

@@ -648,7 +648,7 @@ function DocumentWritingWorkbench({ kind, defaultExpanded = kind === 'business' 
           confirmLabel: '已核对，继续导出',
         });
         if (!approved) {
-          showToast('已停止导出，请修正疑似历史项目内容后重试', 'info');
+          showToast('已取消导出，未生成 Word 文件；请修正疑似历史项目内容后重试', 'info');
           return;
         }
         setExportState({ running: true, progress: 2, message: '已记录人工确认，正在生成 Word 文档。', warnings: [] });
