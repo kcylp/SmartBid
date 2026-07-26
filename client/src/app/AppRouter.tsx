@@ -96,7 +96,14 @@ function AppRouter({ activeSection, developerMode, onDeveloperModeChange, onSect
       }
       case 'doc-to-md': {
         const Page = DocToMdRoute.getComponent(routeLoadAttempt);
-        return <Page />;
+        return (
+          <Page
+            onOpenOcrConfig={() => {
+              window.localStorage.setItem('citichic:settings-tab', 'ocr-model');
+              onSectionChange('settings');
+            }}
+          />
+        );
       }
       case 'ai-evaluation': {
         const Page = AiEvaluationRoute.getComponent(routeLoadAttempt);

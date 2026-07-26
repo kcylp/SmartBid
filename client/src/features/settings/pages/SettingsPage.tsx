@@ -8,8 +8,9 @@ import type { SettingsPageState } from '../types';
 import TextModelSwitchPanel from '../components/TextModelSwitchPanel';
 import AboutSettingsSection from '../components/AboutSettingsSection';
 import BrandSettingsPanel from '../../platform/components/BrandSettingsPanel';
+import OcrConfigPage from '../../doc-to-md/config/OcrConfigPage';
 
-type SettingsTab = 'general' | 'text-model' | 'image-model' | 'components' | 'agent' | 'brand' | 'about';
+type SettingsTab = 'general' | 'text-model' | 'image-model' | 'ocr-model' | 'components' | 'agent' | 'brand' | 'about';
 type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'error' | 'disabled';
 type AgentSelfCheckUiStatus = 'untested' | 'checking' | 'normal' | 'busy' | 'error';
 
@@ -17,11 +18,30 @@ const settingsTabs: Array<{ id: SettingsTab; label: string }> = [
   { id: 'general', label: '通用' },
   { id: 'text-model', label: '文本模型' },
   { id: 'image-model', label: '生图模型' },
+  { id: 'ocr-model', label: '文档解析' },
   { id: 'components', label: '组件设置' },
   { id: 'agent', label: '智能体配置' },
   { id: 'brand', label: '品牌' },
   { id: 'about', label: '关于' },
 ];
+
+function isSettingsTab(value: unknown): value is SettingsTab {
+  return typeof value === 'string' && settingsTabs.some((tab) => tab.id === value);
+}
+
+function readRequestedSettingsTab(): SettingsTab {
+  if (typeof window === 'undefined') return 'general';
+  try {
+    const requested = window.localStorage.getItem('citichic:settings-tab');
+    if (isSettingsTab(requested)) {
+      window.localStorage.removeItem('citichic:settings-tab');
+      return requested;
+    }
+  } catch {
+    // Ignore storage failures and keep the default tab.
+  }
+  return 'general';
+}
 
 const agentSelfCheckStatusMeta: Record<AgentSelfCheckUiStatus, { label: string; description: string }> = {
   untested: { label: '未检测', description: '点击自检后，会验证 OpenCode 逻辑隔离、Server、AI proxy、已集成命令工具、当前文本模型和智能体输出链路。' },
@@ -607,7 +627,7 @@ interface SettingsPageProps {
 function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
   const [state, setState] = useState<SettingsPageState>(initialState);
   const stateRef = useRef<SettingsPageState>(initialState);
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => readRequestedSettingsTab());
   const [savedConfig, setSavedConfig] = useState<ClientConfig | null>(null);
   const [textModels, setTextModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState<'text' | 'image' | null>(null);
@@ -728,6 +748,10 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
         : (imageModelEndpoints.find((endpoint) => endpoint.enabled) || imageModelEndpoints[0]).id;
       const activeImageEndpoint = imageModelEndpoints.find((endpoint) => endpoint.id === activeImageModelEndpointId)
         || imageModelEndpoints[0];
+      const ocrModelEndpoints = Array.isArray(config.ocr_model_endpoints) ? config.ocr_model_endpoints : [];
+      const activeOcrModelEndpointId = ocrModelEndpoints.some((endpoint) => endpoint.id === config.active_ocr_model_endpoint_id)
+        ? config.active_ocr_model_endpoint_id
+        : (ocrModelEndpoints.find((endpoint) => endpoint.enabled)?.id || ocrModelEndpoints[0]?.id || '');
 
       setState((prev) => ({
         ...prev,
@@ -738,8 +762,8 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
         imageModel: imageEndpointToModel(activeImageEndpoint),
         imageModelEndpoints,
         activeImageModelEndpointId,
-        ocrModelEndpoints: config.ocr_model_endpoints || [],
-        activeOcrModelEndpointId: config.active_ocr_model_endpoint_id || config.ocr_model_endpoints?.[0]?.id || '',
+        ocrModelEndpoints,
+        activeOcrModelEndpointId,
         ocrParseMode: config.ocr_parse_mode || 'auto',
         components: normalizeComponentsState(config.components),
         agentModeScenarios: normalizeAgentModeScenarios(config.agent_mode_scenarios),
@@ -1282,6 +1306,8 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     await saveClientConfig(createClientConfig());
   };
 
+  const saveOcrConfig = async () => saveClientConfig(createClientConfig());
+
   const activateImageEndpoint = async (endpointId: string) => {
     const endpoint = state.imageModelEndpoints.find((item) => item.id === endpointId);
     if (!endpoint) return;
@@ -1569,6 +1595,18 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       });
     }
 
+    if (activeTab === 'ocr-model') {
+      return JSON.stringify({
+        activeEndpointId: state.activeOcrModelEndpointId,
+        endpoints: state.ocrModelEndpoints,
+        parseMode: state.ocrParseMode,
+      }) !== JSON.stringify({
+        activeEndpointId: savedConfig.active_ocr_model_endpoint_id,
+        endpoints: savedConfig.ocr_model_endpoints || [],
+        parseMode: savedConfig.ocr_parse_mode || 'auto',
+      });
+    }
+
     if (activeTab === 'components') {
       return JSON.stringify(componentsFromState(state.components)) !== JSON.stringify(normalizeComponentsState(savedConfig.components));
     }
@@ -1651,6 +1689,10 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       await saveImageConfig();
       return;
     }
+    if (activeTab === 'ocr-model') {
+      await saveOcrConfig();
+      return;
+    }
     if (activeTab === 'components') {
       await saveComponentsConfig();
       return;
@@ -1660,7 +1702,7 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
     }
   };
 
-  const canSaveActiveTab = activeTab === 'general' || activeTab === 'text-model' || activeTab === 'image-model' || activeTab === 'components' || activeTab === 'agent';
+  const canSaveActiveTab = activeTab === 'general' || activeTab === 'text-model' || activeTab === 'image-model' || activeTab === 'ocr-model' || activeTab === 'components' || activeTab === 'agent';
   const activeTabDirty = isActiveTabDirty();
   const currentTextProviderDefault = textProviderDefaults[state.textModel.provider];
   const imageModelStatus: ImageModelStatus = selectedImageEndpoint?.status || 'untested';
@@ -2134,6 +2176,25 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
             </section>
           </div>
         )
+      )}
+
+
+
+      {activeTab === 'ocr-model' && (
+        <OcrConfigPage
+          endpoints={state.ocrModelEndpoints}
+          activeEndpointId={state.activeOcrModelEndpointId}
+          parseMode={state.ocrParseMode}
+          dirty={activeTabDirty}
+          onChange={(next) => setState((prev) => ({
+            ...prev,
+            ocrModelEndpoints: next.endpoints,
+            activeOcrModelEndpointId: next.activeEndpointId,
+            ocrParseMode: next.parseMode,
+          }))}
+          onSaveAll={saveOcrConfig}
+          onReload={loadTextConfig}
+        />
       )}
 
       {activeTab === 'components' && (

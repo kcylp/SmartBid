@@ -318,3 +318,11 @@
     max-height: 360px;
   }
 }
+
+
+.doc-md-ocr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

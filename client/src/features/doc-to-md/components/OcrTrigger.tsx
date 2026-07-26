@@ -4,8 +4,9 @@ import type { DocToMdOcrRequest } from '../types';
 interface OcrTriggerProps {
   converting: boolean;
   onConvert: (ocr: DocToMdOcrRequest) => void;
+  onOpenOcrConfig?: () => void;
 }
-export default function OcrTrigger({ converting, onConvert }: OcrTriggerProps) {
+export default function OcrTrigger({ converting, onConvert, onOpenOcrConfig }: OcrTriggerProps) {
   const [expanded, setExpanded] = useState(false);
   const [endpoint, setEndpoint] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -21,9 +22,16 @@ export default function OcrTrigger({ converting, onConvert }: OcrTriggerProps) {
           <strong>外部 OCR / 多模态识别</strong>
           <p>仅扫描件或图片型 PDF 需要。触发时会把本次文件内容发送到你填写的外部模型接口，API Key 只在本次调用中使用。</p>
         </div>
-        <button type="button" className="secondary-action" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? '收起 OCR' : '配置 OCR'}
-        </button>
+        <div className="doc-md-ocr-actions">
+          {onOpenOcrConfig && (
+            <button type="button" className="secondary-action" onClick={onOpenOcrConfig}>
+              → 配置中心
+            </button>
+          )}
+          <button type="button" className="secondary-action" onClick={() => setExpanded((value) => !value)}>
+            {expanded ? '收起 OCR' : '配置 OCR'}
+          </button>
+        </div>
       </div>
       {expanded && (
         <div className="doc-md-ocr-grid">

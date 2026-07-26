@@ -21,7 +21,11 @@ function formatExt(record: DocToMdRecord) {
   return (record.extension || '').replace(/^\./, '').toUpperCase() || 'DOC';
 }
 
-export default function DocToMdPage() {
+interface DocToMdPageProps {
+  onOpenOcrConfig?: () => void;
+}
+
+export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
   const [activeTag, setActiveTag] = useState('全部');
   const [tagInput, setTagInput] = useState('');
   const [converting, setConverting] = useState(false);
@@ -137,7 +141,7 @@ export default function DocToMdPage() {
         onExportSelected={() => void handleExportSelected()}
       />
 
-      <OcrTrigger converting={converting} onConvert={(ocr) => void runConvert(ocr)} />
+      <OcrTrigger converting={converting} onConvert={(ocr) => void runConvert(ocr)} onOpenOcrConfig={onOpenOcrConfig} />
 
       <section className="doc-md-layout">
         <CategoryManager tags={listResult.tags} activeTag={activeTag} totalCount={records.length} onChange={setActiveTag} />
