@@ -1,5 +1,17 @@
 # 更新日志
 
+## Unreleased
+
+### Added
+
+- Added the OCR configuration center and Document Parsing settings entry for OpenAI Chat/Responses Vision, Anthropic Messages Vision, Google Gemini, and compatible OCR endpoints.
+- Added PDF OCR scheduling coverage for `auto`, `force-ocr`, and `local-only` modes across mixed selectable-text and scanned pages.
+
+### Security
+
+- Verified OCR API keys stay in local secure storage and are not returned in full through IPC, logs, test-connection errors, export paths, or bundled defaults.
+- Added regression coverage for OCR config normalization, IPC consistency, protocol adapters, frontend config helpers, and scanned-PDF conversion behavior.
+
 ## 1.0.2 - 2026-07-23
 
 ### 新增

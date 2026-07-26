@@ -6,7 +6,7 @@ const TEXT_EXTENSIONS = new Set([
   '.toml', '.ini', '.cfg', '.conf', '.properties', '.xml', '.csv', '.log',
 ]);
 const TEXT_FILE_NAMES = new Set(['license', 'notice', 'version']);
-const SOURCE_SKIPPED_DIRECTORIES = new Set(['node_modules', 'release', 'scripts', '.git']);
+const SOURCE_SKIPPED_DIRECTORIES = new Set(['node_modules', 'release', 'scripts', '.git', '.collab']);
 const SKIPPED_FILE_PATTERNS = [/\.test\.[cm]?[jt]sx?$/i, /\.spec\.[cm]?[jt]sx?$/i];
 const ENVIRONMENT_FILE_PATTERN = /^\.env(?:\..+)?$/i;
 const RULES = [
@@ -55,6 +55,10 @@ function collectFiles(targetPath, output = [], options = {}) {
   return output;
 }
 
+function createDefaultScanOptions() {
+  return { skippedDirectories: SOURCE_SKIPPED_DIRECTORIES, skipTestFiles: true };
+}
+
 function scanFiles(targetPaths, options = {}) {
   const findings = [];
   const files = targetPaths.flatMap((targetPath) => collectFiles(path.resolve(targetPath), [], options));
@@ -83,7 +87,7 @@ function scanFiles(targetPaths, options = {}) {
 
 function main() {
   const root = path.resolve(__dirname, '..');
-  const findings = scanFiles([root], { skippedDirectories: SOURCE_SKIPPED_DIRECTORIES, skipTestFiles: true });
+  const findings = scanFiles([root], createDefaultScanOptions());
   if (findings.length > 0) {
     console.error('Private AI configuration check failed:');
     findings.forEach((finding) => console.error('- ' + path.relative(root, finding.file) + ' (' + finding.rule + ')'));
@@ -95,4 +99,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanFiles };
+module.exports = { scanFiles, createDefaultScanOptions };

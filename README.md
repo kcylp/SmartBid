@@ -74,3 +74,9 @@ npm run dist:win
 本项目依据 [GNU Affero General Public License v3.0](LICENSE) 发布，版权与维护信息见 [NOTICE](NOTICE)。
 
 特别致敬原项目开发者对开源标书工具所做的工作。
+
+## OCR / Document Parsing
+
+- Document-to-Markdown supports smart PDF parsing: selectable-text pages are parsed locally, while scanned pages can be routed to OCR on demand.
+- OCR endpoints are configured separately under Settings -> Document Parsing, including service URL, API key, protocol, active vision model, and parse mode.
+- The desktop client does not bundle private OCR credentials; OCR API keys remain independent from text-model credentials and must be supplied by each user.
