@@ -1,4 +1,4 @@
-import type { AgentModeScenariosConfig, ComponentsConfig, ConfiguredTextModelProvider, ImageModelConfig, ImageModelEndpoint, TextModelConfig, TextModelEndpoint, TextModelProfiles, UpdateChannel } from '../../shared/types';
+import type { AgentModeScenariosConfig, ComponentsConfig, ConfiguredTextModelProvider, ImageModelConfig, ImageModelEndpoint, OcrModelEndpoint, OcrParseMode, TextModelConfig, TextModelEndpoint, TextModelProfiles, UpdateChannel } from '../../shared/types';
 
 export interface SettingsPageState {
   textModel: Omit<TextModelConfig, 'context_length_limit' | 'concurrency_limit'> & {
@@ -14,6 +14,9 @@ export interface SettingsPageState {
   };
   imageModelEndpoints: ImageModelEndpoint[];
   activeImageModelEndpointId: string;
+  ocrModelEndpoints: OcrModelEndpoint[];
+  activeOcrModelEndpointId: string;
+  ocrParseMode: OcrParseMode;
   components: Omit<ComponentsConfig, 'mermaid_concurrency_limit' | 'html_concurrency_limit'> & {
     mermaid_concurrency_limit: number | '';
     html_concurrency_limit: number | '';

@@ -8,11 +8,16 @@ const { normalizeTextModelEndpointState } = require('./textModelEndpointConfig.c
 const textModelProviders = ['jinlong', 'volcengine', 'deepseek', 'qwen', 'kimi', 'minimax', 'mimo', 'openai', 'anthropic', 'zhipu', 'openrouter', 'siliconflow', 'agnes', 'custom'];
 const legacyTextModelProviders = ['longcat'];
 const imageModelProviders = ['jinlong', 'volcengine', 'google-ai-studio', 'agnes', 'custom'];
+const ocrModelProviders = ['custom', 'openai', 'anthropic', 'google', 'qwen', 'zhipu', 'jinlong'];
+const ocrModelProtocols = ['openai-chat', 'openai-responses', 'anthropic-messages', 'google-gemini'];
+const ocrModelStatuses = ['untested', 'available', 'unavailable'];
+const ocrParseModes = ['auto', 'force-ocr', 'local-only'];
 const aiRequestModes = ['normal', 'stream'];
 const updateChannels = ['github'];
 const DEFAULT_TEXT_CONTEXT_LENGTH_LIMIT = 400000;
 const DEFAULT_TEXT_CONCURRENCY_LIMIT = 10;
 const DEFAULT_IMAGE_CONCURRENCY_LIMIT = 2;
+const DEFAULT_OCR_CONCURRENCY_LIMIT = 2;
 const DEFAULT_COMPONENT_CONCURRENCY_LIMIT = 5;
 const MIN_COMPONENT_CONCURRENCY_LIMIT = 1;
 const MAX_COMPONENT_CONCURRENCY_LIMIT = 20;
@@ -251,6 +256,136 @@ function createDefaultImageModelEndpoints() {
   }));
 }
 
+const DEFAULT_OCR_PROMPT = '请将图片或扫描页中的文字、表格和结构解析为 Markdown，保留标题层级、列表和表格，不要编造不存在的信息。';
+
+const defaultOcrModelProfiles = {
+  custom: {
+    provider: 'custom',
+    protocol: 'openai-chat',
+    base_url: '',
+    api_key: '',
+    model_name: '',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  openai: {
+    provider: 'openai',
+    protocol: 'openai-chat',
+    base_url: 'https://api.openai.com/v1',
+    api_key: '',
+    model_name: 'gpt-4o',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  anthropic: {
+    provider: 'anthropic',
+    protocol: 'anthropic-messages',
+    base_url: 'https://api.anthropic.com/v1',
+    api_key: '',
+    model_name: 'claude-sonnet-4-20250514',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  google: {
+    provider: 'google',
+    protocol: 'google-gemini',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta',
+    api_key: '',
+    model_name: 'gemini-2.0-flash',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  qwen: {
+    provider: 'qwen',
+    protocol: 'openai-chat',
+    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    api_key: '',
+    model_name: 'qwen-vl-max',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  zhipu: {
+    provider: 'zhipu',
+    protocol: 'openai-chat',
+    base_url: 'https://open.bigmodel.cn/api/paas/v4',
+    api_key: '',
+    model_name: 'glm-4v-plus',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+  jinlong: {
+    provider: 'jinlong',
+    protocol: 'openai-chat',
+    base_url: '',
+    api_key: '',
+    model_name: '',
+    concurrency_limit: DEFAULT_OCR_CONCURRENCY_LIMIT,
+    default_prompt: DEFAULT_OCR_PROMPT,
+    status: 'untested',
+    tested_at: '',
+    last_error: '',
+    note: '',
+  },
+};
+
+const ocrModelTemplateNames = {
+  custom: '自定义兼容服务',
+  openai: 'OpenAI (GPT-4o)',
+  anthropic: 'Anthropic Claude',
+  google: 'Google Gemini',
+  qwen: '通义千问 Qwen-VL',
+  zhipu: '智谱 GLM-4V',
+  jinlong: '兼容中转服务',
+};
+
+function createDefaultOcrModelEndpoints() {
+  return ocrModelProviders.map((provider) => {
+    const profile = defaultOcrModelProfiles[provider];
+    const models = profile.model_name ? [{ id: profile.model_name, name: profile.model_name, enabled: true }] : [];
+    return {
+      id: `ocr-${provider}`,
+      name: ocrModelTemplateNames[provider],
+      provider: profile.provider,
+      protocol: profile.protocol,
+      base_url: profile.base_url,
+      api_key: profile.api_key,
+      enabled: true,
+      models,
+      active_model_id: profile.model_name,
+      concurrency_limit: profile.concurrency_limit,
+      default_prompt: profile.default_prompt,
+      status: profile.status,
+      tested_at: profile.tested_at,
+      last_error: profile.last_error,
+      note: profile.note,
+    };
+  });
+}
+
 const defaultExportFormat = {
   template_name: '默认模版',
   page: {
@@ -343,6 +478,9 @@ const defaultConfig = {
   },
   image_model_endpoints: createDefaultImageModelEndpoints(),
   active_image_model_endpoint_id: 'image-jinlong',
+  ocr_model_endpoints: createDefaultOcrModelEndpoints(),
+  active_ocr_model_endpoint_id: 'ocr-custom',
+  ocr_parse_mode: 'auto',
   components: {
     file_parser: {
       provider: 'local',
@@ -669,6 +807,124 @@ function imageProfileFromEndpoint(endpoint) {
   };
 }
 
+function normalizeOcrParseMode(value, fallback = 'auto') {
+  return ocrParseModes.includes(value) ? value : fallback;
+}
+
+function normalizeOcrProtocol(value, fallback = 'openai-chat') {
+  const protocol = typeof value === 'string' ? value.trim() : '';
+  return protocol || fallback;
+}
+
+function normalizeOcrStatus(value, fallback = 'untested') {
+  return ocrModelStatuses.includes(value) ? value : fallback;
+}
+
+function normalizeOcrConcurrencyLimit(value, fallback = DEFAULT_OCR_CONCURRENCY_LIMIT) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : fallback;
+}
+
+function normalizeOcrString(value, fallback = '') {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function normalizeOcrModelDefinitions(value, activeModelId = '') {
+  const source = Array.isArray(value) ? value : [];
+  const usedIds = new Set();
+  const models = [];
+  source.forEach((model) => {
+    const raw = model && typeof model === 'object' ? model : { id: model, name: model };
+    const id = String(raw.id || '').trim();
+    if (!id || usedIds.has(id)) {
+      return;
+    }
+    usedIds.add(id);
+    models.push({
+      id,
+      name: String(raw.name || id).trim() || id,
+      enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
+    });
+  });
+  return models;
+}
+
+function normalizeOcrModelEndpoint(endpoint, fallback, index, usedIds) {
+  const source = endpoint && typeof endpoint === 'object' ? endpoint : {};
+  const fallbackEndpoint = fallback || createDefaultOcrModelEndpoints()[0];
+  const fallbackProvider = String(fallbackEndpoint.provider || 'custom').trim() || 'custom';
+  const provider = String(source.provider || fallbackProvider).trim() || fallbackProvider;
+  const fallbackActiveModelId = String(fallbackEndpoint.active_model_id || '').trim();
+  const requestedActiveModelId = String(source.active_model_id || source.model_name || fallbackActiveModelId).trim();
+  const models = normalizeOcrModelDefinitions(
+    source.models !== undefined ? source.models : fallbackEndpoint.models,
+    requestedActiveModelId,
+  );
+  const activeModel = models.find((model) => model.id === requestedActiveModelId && model.enabled)
+    || models.find((model) => model.enabled)
+    || models[0]
+    || null;
+  const baseId = String(source.id || fallbackEndpoint.id || `ocr-endpoint-${index + 1}`).trim() || `ocr-endpoint-${index + 1}`;
+  let id = baseId;
+  let suffix = 2;
+  while (usedIds.has(id)) {
+    id = `${baseId}-${suffix}`;
+    suffix += 1;
+  }
+  usedIds.add(id);
+  return {
+    id,
+    name: String(source.name || fallbackEndpoint.name || provider || `OCR配置 ${index + 1}`).trim() || `OCR配置 ${index + 1}`,
+    provider,
+    protocol: normalizeOcrProtocol(source.protocol, fallbackEndpoint.protocol || 'openai-chat'),
+    base_url: normalizeOcrString(source.base_url, fallbackEndpoint.base_url || ''),
+    api_key: normalizeOcrString(source.api_key, fallbackEndpoint.api_key || ''),
+    enabled: source.enabled === undefined ? fallbackEndpoint.enabled !== false : Boolean(source.enabled),
+    models,
+    active_model_id: activeModel?.id || '',
+    concurrency_limit: normalizeOcrConcurrencyLimit(source.concurrency_limit, fallbackEndpoint.concurrency_limit),
+    default_prompt: normalizeOcrString(source.default_prompt, fallbackEndpoint.default_prompt || DEFAULT_OCR_PROMPT) || DEFAULT_OCR_PROMPT,
+    status: normalizeOcrStatus(source.status, fallbackEndpoint.status || 'untested'),
+    tested_at: normalizeOcrString(source.tested_at, fallbackEndpoint.tested_at || ''),
+    last_error: normalizeOcrString(source.last_error, fallbackEndpoint.last_error || ''),
+    note: normalizeOcrString(source.note, fallbackEndpoint.note || ''),
+  };
+}
+
+function normalizeOcrEndpointState(source) {
+  const sourceEndpoints = Array.isArray(source.ocr_model_endpoints) ? source.ocr_model_endpoints : [];
+  const defaults = createDefaultOcrModelEndpoints();
+  const usedIds = new Set();
+  const endpoints = (sourceEndpoints.length ? sourceEndpoints : defaults).map((endpoint, index) => normalizeOcrModelEndpoint(
+    endpoint,
+    defaults.find((item) => item.provider === endpoint?.provider) || {
+      ...defaults[0],
+      id: `ocr-endpoint-${index + 1}`,
+      name: endpoint?.name || endpoint?.provider || `OCR配置 ${index + 1}`,
+      provider: endpoint?.provider || 'custom',
+      models: [],
+      active_model_id: '',
+    },
+    index,
+    usedIds,
+  ));
+  const requestedActiveId = String(source.active_ocr_model_endpoint_id || '').trim();
+  const requestedActiveIndex = endpoints.findIndex((endpoint) => endpoint.id === requestedActiveId);
+  const enabledIndex = endpoints.findIndex((endpoint) => endpoint.enabled);
+  const resolvedActiveIndex = requestedActiveIndex >= 0 && endpoints[requestedActiveIndex].enabled
+    ? requestedActiveIndex
+    : enabledIndex >= 0
+      ? enabledIndex
+      : requestedActiveIndex >= 0
+        ? requestedActiveIndex
+        : 0;
+  return {
+    endpoints,
+    activeEndpointId: endpoints[resolvedActiveIndex]?.id || endpoints[0].id,
+    parseMode: normalizeOcrParseMode(source.ocr_parse_mode, defaultConfig.ocr_parse_mode),
+  };
+}
+
 function normalizeAgentModeScenarios(source) {
   const scenarios = source && typeof source === 'object' ? source : {};
   return {
@@ -872,6 +1128,7 @@ function normalizeConfig(config) {
   const activeImageEndpoint = imageEndpointState.endpoints.find((endpoint) => endpoint.id === imageEndpointState.activeEndpointId)
     || imageEndpointState.endpoints[0];
   const activeImageProfile = imageProfileFromEndpoint(activeImageEndpoint);
+  const ocrEndpointState = normalizeOcrEndpointState(source);
   const hasGpuHardwareAccelerationEnabled = typeof source.gpu_hardware_acceleration_enabled === 'boolean';
   const hasGpuHardwareAccelerationConfigured = typeof source.gpu_hardware_acceleration_configured === 'boolean';
   const gpuHardwareAccelerationConfigured = hasGpuHardwareAccelerationConfigured
@@ -897,6 +1154,9 @@ function normalizeConfig(config) {
     image_model: activeImageProfile,
     image_model_endpoints: imageEndpointState.endpoints,
     active_image_model_endpoint_id: imageEndpointState.activeEndpointId,
+    ocr_model_endpoints: ocrEndpointState.endpoints,
+    active_ocr_model_endpoint_id: ocrEndpointState.activeEndpointId,
+    ocr_parse_mode: ocrEndpointState.parseMode,
     components: normalizeComponentsConfig(source.components),
     update_channel: normalizeUpdateChannel(source.update_channel),
     gpu_hardware_acceleration_enabled: gpuHardwareAccelerationEnabled,

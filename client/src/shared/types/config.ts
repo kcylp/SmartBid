@@ -107,6 +107,43 @@ export interface ImageModelEndpoint extends ImageModelConfig {
   models: string[];
 }
 
+
+// === 文档解析（OCR/多模态）配置 ===
+export type OcrModelProvider = string;
+export type OcrModelProtocol =
+  | 'openai-chat'
+  | 'openai-responses'
+  | 'anthropic-messages'
+  | 'google-gemini'
+  | (string & {});
+
+export type OcrModelStatus = 'untested' | 'available' | 'unavailable';
+export type OcrParseMode = 'auto' | 'force-ocr' | 'local-only';
+
+export interface OcrModelDefinition {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface OcrModelEndpoint {
+  id: string;
+  name: string;
+  provider: OcrModelProvider;
+  protocol: OcrModelProtocol;
+  base_url: string;
+  api_key: string;
+  enabled: boolean;
+  models: OcrModelDefinition[];
+  active_model_id: string;
+  concurrency_limit: number;
+  default_prompt: string;
+  status: OcrModelStatus;
+  tested_at?: string;
+  last_error?: string;
+  note?: string;
+}
+
 export type FileParserProvider = 'local' | 'mineru-accurate-api' | 'mineru-agent-api';
 
 export interface FileParserConfig {
@@ -129,6 +166,9 @@ export interface ClientConfig extends AiConfig {
   image_model: ImageModelConfig;
   image_model_endpoints: ImageModelEndpoint[];
   active_image_model_endpoint_id: string;
+  ocr_model_endpoints: OcrModelEndpoint[];
+  active_ocr_model_endpoint_id: string;
+  ocr_parse_mode: OcrParseMode;
   components: ComponentsConfig;
   agent_mode_scenarios: AgentModeScenariosConfig;
   update_channel?: UpdateChannel;

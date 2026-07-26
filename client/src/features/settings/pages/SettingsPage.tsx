@@ -579,6 +579,9 @@ const initialState: SettingsPageState = {
   imageModel: imageEndpointToModel(initialActiveImageEndpoint),
   imageModelEndpoints: initialImageModelEndpoints,
   activeImageModelEndpointId: initialActiveImageEndpoint.id,
+  ocrModelEndpoints: [],
+  activeOcrModelEndpointId: '',
+  ocrParseMode: 'auto',
   components: {
     file_parser: {
       provider: 'local',
@@ -735,6 +738,9 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
         imageModel: imageEndpointToModel(activeImageEndpoint),
         imageModelEndpoints,
         activeImageModelEndpointId,
+        ocrModelEndpoints: config.ocr_model_endpoints || [],
+        activeOcrModelEndpointId: config.active_ocr_model_endpoint_id || config.ocr_model_endpoints?.[0]?.id || '',
+        ocrParseMode: config.ocr_parse_mode || 'auto',
         components: normalizeComponentsState(config.components),
         agentModeScenarios: normalizeAgentModeScenarios(config.agent_mode_scenarios),
         general: {
@@ -809,6 +815,9 @@ function SettingsPage({ onDeveloperModeChange }: SettingsPageProps) {
       image_model: activeImageProfile,
       image_model_endpoints: imageModelEndpoints,
       active_image_model_endpoint_id: activeImageEndpoint.id,
+      ocr_model_endpoints: sourceState.ocrModelEndpoints,
+      active_ocr_model_endpoint_id: sourceState.activeOcrModelEndpointId,
+      ocr_parse_mode: sourceState.ocrParseMode,
       components: componentsFromState(sourceState.components),
       agent_mode_scenarios: sourceState.agentModeScenarios,
       update_channel: 'github',
