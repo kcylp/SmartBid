@@ -4,9 +4,10 @@ import { useConfirm, useToast } from '../../../shared/ui';
 import CategoryManager from '../components/CategoryManager';
 import ConversionResult from '../components/ConversionResult';
 import FileUploader from '../components/FileUploader';
-import OcrTrigger from '../components/OcrTrigger';
+import OcrStatusBar from '../components/OcrStatusBar';
 import { useConversion } from '../hooks/useConversion';
-import type { DocToMdOcrRequest, DocToMdRecord } from '../types';
+import type { OcrModelEndpoint, OcrParseMode } from '../../../shared/types/config';
+import type { DocToMdRecord } from '../types';
 
 function parseTags(value: string) {
   return [...new Set(String(value || '').split(/[，,;；\s]+/).map((item) => item.trim()).filter(Boolean))];
@@ -30,6 +31,10 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
   const [tagInput, setTagInput] = useState('');
   const [converting, setConverting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [ocrEndpoints, setOcrEndpoints] = useState<OcrModelEndpoint[]>([]);
+  const [activeOcrEndpointId, setActiveOcrEndpointId] = useState('');
+  const [ocrParseMode, setOcrParseMode] = useState<OcrParseMode>('auto');
+  const [ocrConfigLoading, setOcrConfigLoading] = useState(false);
   const { showToast } = useToast();
   const { confirm, prompt } = useConfirm();
   const { listResult, selectedRecord, loading, convert, read, save, updateTags, remove } = useConversion(activeTag);
@@ -39,18 +44,46 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
   }, []);
 
   useEffect(() => {
+    let disposed = false;
+    async function loadOcrConfig() {
+      const bridge = window.citichic?.ocrConfig;
+      if (!bridge) return;
+      setOcrConfigLoading(true);
+      try {
+        const [endpointResult, parseModeResult] = await Promise.all([
+          bridge.getEndpoints(),
+          bridge.getParseMode(),
+        ]);
+        if (disposed) return;
+        setOcrEndpoints(endpointResult?.endpoints || []);
+        setActiveOcrEndpointId(endpointResult?.active_endpoint_id || '');
+        setOcrParseMode(parseModeResult?.mode || 'auto');
+      } catch (error) {
+        if (!disposed) showToast(error instanceof Error ? error.message : 'OCR 配置读取失败', 'error');
+      } finally {
+        if (!disposed) setOcrConfigLoading(false);
+      }
+    }
+    void loadOcrConfig();
+    return () => {
+      disposed = true;
+    };
+  }, [showToast]);
+
+  useEffect(() => {
     setSelectedIds((ids) => ids.filter((id) => listResult.records.some((record) => record.id === id)));
   }, [listResult.records]);
 
   const records = listResult.records;
   const selectedCount = selectedIds.length;
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const activeOcrEndpoint = useMemo(() => ocrEndpoints.find((endpoint) => endpoint.id === activeOcrEndpointId) || null, [ocrEndpoints, activeOcrEndpointId]);
 
-  async function runConvert(ocr?: DocToMdOcrRequest) {
+  async function runConvert() {
     if (converting) return;
     setConverting(true);
     try {
-      const result = await convert({ tags: parseTags(tagInput), preserveImages: true, ocr });
+      const result = await convert({ tags: parseTags(tagInput), preserveImages: true });
       if (result.canceled) {
         showToast('已取消选择文件', 'info');
       } else {
@@ -60,6 +93,21 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
       showToast(error instanceof Error ? error.message : '文档转换失败', 'error');
     } finally {
       setConverting(false);
+    }
+  }
+
+
+  async function handleChangeParseMode(mode: OcrParseMode) {
+    if (mode === ocrParseMode) return;
+    const previousMode = ocrParseMode;
+    setOcrParseMode(mode);
+    try {
+      const result = await window.citichic?.ocrConfig?.setParseMode(mode);
+      setOcrParseMode(result?.mode || mode);
+      showToast('OCR 解析模式已更新', 'success');
+    } catch (error) {
+      setOcrParseMode(previousMode);
+      showToast(error instanceof Error ? error.message : 'OCR 解析模式保存失败', 'error');
     }
   }
 
@@ -141,7 +189,14 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
         onExportSelected={() => void handleExportSelected()}
       />
 
-      <OcrTrigger converting={converting} onConvert={(ocr) => void runConvert(ocr)} onOpenOcrConfig={onOpenOcrConfig} />
+      <OcrStatusBar
+        endpoint={activeOcrEndpoint}
+        parseMode={ocrParseMode}
+        loading={ocrConfigLoading}
+        disabled={converting}
+        onNavigateToConfig={onOpenOcrConfig}
+        onChangeParseMode={(mode) => void handleChangeParseMode(mode)}
+      />
 
       <section className="doc-md-layout">
         <CategoryManager tags={listResult.tags} activeTag={activeTag} totalCount={records.length} onChange={setActiveTag} />

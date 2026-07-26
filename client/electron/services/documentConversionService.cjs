@@ -6,6 +6,7 @@ const AdmZip = require('adm-zip');
 const cheerio = require('cheerio');
 const TurndownService = require('turndown');
 const turndownPluginGfm = require('turndown-plugin-gfm');
+const { createCanvas } = require('@napi-rs/canvas');
 const { OCR_PROTOCOL_ADAPTERS, sendForOcr } = require('./ocrProtocolAdapters.cjs');
 
 const DOC_TO_MD_ROOT = path.join('workspace', 'doc-to-md');
@@ -119,11 +120,22 @@ function createDocumentConversionService({
 
     const warnings = [];
     const imageResolver = createRelativeImageResolver(imagesDir);
-    let markdown = await convertFileToMarkdown(filePath, {
-      imageResolver,
-      warnings,
-      preserveImages: payload?.preserveImages !== false,
-    });
+    let markdown;
+    if (ext === '.pdf') {
+      markdown = await convertPdfWithOcr(filePath, {
+        configStore,
+        fetchImpl,
+        ocrAdapters,
+        sendForOcrImpl,
+        warnings,
+      });
+    } else {
+      markdown = await convertFileToMarkdown(filePath, {
+        imageResolver,
+        warnings,
+        preserveImages: payload?.preserveImages !== false,
+      });
+    }
 
     if (payload?.ocr?.requested) {
       markdown = await appendOcrMarkdown(markdown, filePath, payload.ocr, {
@@ -274,6 +286,196 @@ async function convertFileToMarkdown(filePath, options = {}) {
     includeImages: options.preserveImages !== false,
     imageResolver: options.imageResolver,
   });
+}
+
+async function convertPdfWithOcr(filePath, dependencies = {}) {
+  const document = await loadPdfDocument(filePath);
+  try {
+    const textLayerInfo = await inspectPdfDocument(document);
+    const config = getOcrRuntimeConfig(dependencies.configStore);
+    const parseMode = config.parseMode;
+    const pagesNeedingOcr = textLayerInfo.pages.filter((page) => !page.hasText);
+
+    if (parseMode === 'local-only') {
+      if (!textLayerInfo.hasTextLayer) {
+        throw new Error('该 PDF 未检测到文字层。请在"文档解析配置"中配置 OCR 服务后重试。');
+      }
+      if (pagesNeedingOcr.length > 0) {
+        dependencies.warnings?.push('部分页面未检测到文字层，仅本地模式已跳过这些页面。');
+      }
+      return buildPdfMarkdown(filePath, textLayerInfo.pages);
+    }
+
+    if (parseMode === 'force-ocr') {
+      const endpoint = getActiveOcrEndpoint(config);
+      if (!endpoint) {
+        throw new Error('强制 OCR 模式需要配置 OCR 服务。请前往"文档解析配置"添加。');
+      }
+      const ocrPages = await ocrConvertPages(document, textLayerInfo.pages, endpoint, dependencies);
+      return buildPdfMarkdown(filePath, textLayerInfo.pages, ocrPages, { includeTextPages: false });
+    }
+
+    if (pagesNeedingOcr.length === 0) {
+      return buildPdfMarkdown(filePath, textLayerInfo.pages);
+    }
+
+    const endpoint = getActiveOcrEndpoint(config);
+    if (!endpoint) {
+      if (!textLayerInfo.hasTextLayer) {
+        throw new Error('尚未配置 OCR 服务。扫描 PDF 需要 OCR 才能识别文字。[添加配置]');
+      }
+      dependencies.warnings?.push('部分页面未检测到文字层，但尚未配置 OCR 服务，已跳过这些页面。');
+      return buildPdfMarkdown(filePath, textLayerInfo.pages);
+    }
+
+    const ocrPages = await ocrConvertPages(document, pagesNeedingOcr, endpoint, dependencies);
+    return buildPdfMarkdown(filePath, textLayerInfo.pages, ocrPages);
+  } finally {
+    await document.destroy();
+  }
+}
+
+async function loadPdfDocument(filePath) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const buffer = await fs.readFile(filePath);
+  const loadingTask = getDocument({ data: new Uint8Array(buffer), disableWorker: true, verbosity: 0 });
+  return loadingTask.promise;
+}
+
+async function inspectPdfDocument(document) {
+  const pages = [];
+  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    const page = await document.getPage(pageNumber);
+    try {
+      const content = await page.getTextContent();
+      const text = compactPdfText(content);
+      const textLength = text.length;
+      pages.push({
+        page: pageNumber,
+        hasText: textLength > 10,
+        textLength,
+        text,
+      });
+    } finally {
+      page.cleanup?.();
+    }
+  }
+  return {
+    hasTextLayer: pages.some((page) => page.hasText),
+    pages,
+  };
+}
+
+function compactPdfText(content) {
+  return (content?.items || [])
+    .map((item) => String(item?.str || '').trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildPdfMarkdown(filePath, pages, ocrPages = new Map(), options = {}) {
+  const includeTextPages = options.includeTextPages !== false;
+  const parts = [`# ${cleanHeading(path.basename(filePath))}`];
+  for (const page of pages) {
+    const ocrText = String(ocrPages.get(page.page) || '').trim();
+    if (ocrText) {
+      parts.push(`## 第 ${page.page} 页（OCR）\n\n${ocrText}`);
+    } else if (includeTextPages && page.hasText && page.text) {
+      parts.push(`## 第 ${page.page} 页\n\n${page.text}`);
+    }
+  }
+  if (parts.length === 1) {
+    parts.push('> 未提取到可用文本内容。');
+  }
+  return normalizeMarkdown(parts.join('\n\n'));
+}
+
+function getOcrRuntimeConfig(configStore) {
+  const config = configStore?.load ? configStore.load() : {};
+  const parseMode = normalizeParseMode(config?.ocr_parse_mode);
+  const endpoints = Array.isArray(config?.ocr_model_endpoints) ? config.ocr_model_endpoints : [];
+  const activeEndpointId = String(config?.active_ocr_model_endpoint_id || '').trim();
+  return { parseMode, endpoints, activeEndpointId };
+}
+
+function normalizeParseMode(value) {
+  const mode = String(value || 'auto').trim();
+  return ['auto', 'force-ocr', 'local-only'].includes(mode) ? mode : 'auto';
+}
+
+function getActiveOcrEndpoint(config) {
+  if (!config?.activeEndpointId) return null;
+  const endpoint = (config.endpoints || []).find((item) => item?.id === config.activeEndpointId);
+  if (!endpoint || endpoint.enabled === false) return null;
+  return endpoint;
+}
+
+async function ocrConvertPages(document, pages, endpoint, dependencies = {}) {
+  const adapter = dependencies.ocrAdapters?.[endpoint.protocol];
+  if (!adapter) throw new Error('OCR 服务连接失败：接口协议不受支持。请检查配置。');
+
+  const baseUrl = String(endpoint.base_url || '').trim();
+  const apiKey = String(endpoint.api_key || '').trim();
+  const model = String(endpoint.active_model_id || '').trim();
+  if (!baseUrl || !apiKey || !model) {
+    throw new Error('OCR 服务连接失败：配置缺少服务地址、API Key 或模型名称。请检查配置。');
+  }
+
+  const results = new Map();
+  for (const pageInfo of pages) {
+    const page = await document.getPage(pageInfo.page);
+    try {
+      const imageBuffer = await renderPdfPageToPng(page);
+      const prompt = buildPageOcrPrompt(endpoint, pageInfo.page);
+      const request = { baseUrl, apiKey, model, imageBuffer, mimeType: 'image/png', prompt };
+      if (dependencies.fetchImpl) request.fetchImpl = dependencies.fetchImpl;
+      const result = await callOcr(dependencies.sendForOcrImpl, adapter, request);
+      results.set(pageInfo.page, String(result.text || '').trim());
+    } finally {
+      page.cleanup?.();
+    }
+  }
+  return results;
+}
+
+async function renderPdfPageToPng(page) {
+  const viewport = page.getViewport({ scale: 2 });
+  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  const canvasContext = canvas.getContext('2d');
+  await page.render({ canvasContext, viewport, canvas }).promise;
+  return canvas.toBuffer('image/png');
+}
+
+function buildPageOcrPrompt(endpoint, pageNumber) {
+  const basePrompt = String(endpoint.default_prompt || '请识别图片或扫描页中的全部可见文字，保留标题、段落、表格结构和关键版式信息，并输出为结构清晰的 Markdown。').trim();
+  return `${basePrompt}\n\n请识别第 ${pageNumber} 页，并仅返回该页的 Markdown 内容。`;
+}
+
+async function callOcr(sendForOcrImpl, adapter, request) {
+  let result;
+  try {
+    result = await sendForOcrImpl(adapter, request);
+  } catch (error) {
+    throw new Error(`OCR 服务连接失败：${mapOcrError(error)}。请检查配置。`);
+  }
+  if (!result?.success) {
+    throw new Error(`OCR 服务连接失败：${mapOcrError(result?.error || 'OCR 服务调用失败')}。请检查配置。`);
+  }
+  const text = String(result.text || '').trim();
+  if (!text) throw new Error('OCR 服务连接失败：服务未返回可用内容。请检查配置。');
+  return { ...result, text };
+}
+
+function mapOcrError(error) {
+  const message = error instanceof Error ? error.message : String(error || '');
+  const normalized = message.toLowerCase();
+  if (/timeout|timed out|超时/.test(normalized)) return '请求超时';
+  if (/auth|unauthorized|forbidden|api key|401|403|认证/.test(normalized)) return '认证失败';
+  if (/network|fetch failed|econnreset|enotfound|econnrefused|socket|网络/.test(normalized)) return '网络请求失败';
+  if (/not found|404|model|endpoint|接口|模型/.test(normalized)) return '接口地址或模型不存在';
+  return message.trim() || '未知错误';
 }
 
 async function convertHtmlFile(filePath, options = {}) {
@@ -432,33 +634,19 @@ async function appendOcrMarkdown(markdown, filePath, ocr, dependencies = {}) {
 
 async function detectTextLayer(filePath) {
   if (path.extname(String(filePath || '')).toLowerCase() !== '.pdf') {
-    return { has_text_layer: false, page_count: 0, pages: [] };
+    return { hasTextLayer: false, pages: [] };
   }
 
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const buffer = await fs.readFile(filePath);
-  const loadingTask = getDocument({ data: new Uint8Array(buffer), disableWorker: true });
-  const document = await loadingTask.promise;
+  const document = await loadPdfDocument(filePath);
   try {
-    const pages = [];
-    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      const page = await document.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const textLength = (content.items || []).reduce(
-        (total, item) => total + String(item?.str || '').trim().length,
-        0
-      );
-      pages.push({
-        page_number: pageNumber,
-        has_text: textLength > 0,
-        text_length: textLength,
-      });
-      page.cleanup?.();
-    }
+    const inspected = await inspectPdfDocument(document);
     return {
-      has_text_layer: pages.some((page) => page.has_text),
-      page_count: pages.length,
-      pages,
+      hasTextLayer: inspected.hasTextLayer,
+      pages: inspected.pages.map((page) => ({
+        page: page.page,
+        hasText: page.hasText,
+        textLength: page.textLength,
+      })),
     };
   } finally {
     await document.destroy();

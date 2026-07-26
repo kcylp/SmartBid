@@ -32,9 +32,9 @@ test('detectTextLayer inspects PDF pages and reports whether selectable text exi
   const filePath = path.join(root, 'text.pdf');
   await fs.writeFile(filePath, simplePdf('Selectable requirement text'));
   const result = await detectTextLayer(filePath);
-  assert.equal(result.has_text_layer, true);
-  assert.equal(result.page_count, 1);
-  assert.deepEqual(result.pages.map((page) => page.has_text), [true]);
+  assert.equal(result.hasTextLayer, true);
+  assert.equal(result.pages.length, 1);
+  assert.deepEqual(result.pages.map((page) => page.hasText), [true]);
 });
 
 test('document OCR resolves endpoint_id from configStore and uses the protocol adapter without raw credentials', async (t) => {
