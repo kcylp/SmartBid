@@ -2,7 +2,7 @@ import backgroundTaskTypeCatalog from '../../../shared/background-task-types.jso
 import type { AiHttpErrorPayload, ChatCompletionRequest, JsonCompletionRequest } from './ai';
 import type { DuplicateCheckWorkspaceState, FileSelectionResult } from './bid';
 import type { BidWritingActionResult, BidWritingExportRecord, BidWritingKind, BidWritingMaterialRole, BidWritingProject, BidWritingProjectList, BidWritingWorkspaceState } from '../../features/bid-writing/types';
-import type { ClientConfig, ConfigSaveResult, ImageModelTestResult, ModelListResult, UpdateChannel } from './config';
+import type { ClientConfig, ConfigSaveResult, ImageModelTestResult, ModelListResult, OcrModelEndpoint, OcrModelStatus, OcrParseMode, UpdateChannel } from './config';
 import type { KnowledgeAnalysisSnapshot, KnowledgeBaseEvent, KnowledgeBaseIndex, KnowledgeBaseIndexMutationResult, KnowledgeBaseMigrationResult, KnowledgeBaseMigrationStatus, KnowledgeBaseMutationResult, KnowledgeBaseRetryDocumentResult, KnowledgeBaseStartMatchingResult, KnowledgeBaseUploadResult, KnowledgeDocument, KnowledgeFolder, KnowledgeItem } from '../../features/knowledge-base/types';
 import type { RejectionCheckWorkspaceState, RejectionDocumentRole } from '../../features/rejection-check/types';
 import type { LibraryImage, LibraryImageCategory, ImageLibraryListFilter, ImageLibraryImportResult, ImageLibraryUpdatePatch } from '../../features/image-knowledge-base/types';
@@ -486,6 +486,17 @@ export interface CitichicBridge {
     save: (config: ClientConfig) => Promise<ConfigSaveResult>;
     listModels: (config?: ClientConfig) => Promise<ModelListResult>;
     openConfigFolder: () => Promise<{ success: boolean; path: string }>;
+  };
+  ocrConfig: {
+    getEndpoints: () => Promise<{ endpoints: OcrModelEndpoint[]; active_endpoint_id: string }>;
+    saveEndpoint: (endpoint: OcrModelEndpoint) => Promise<{ success: boolean; endpoint: OcrModelEndpoint }>;
+    deleteEndpoint: (id: string) => Promise<{ success: boolean; id: string; active_endpoint_id: string }>;
+    setActiveEndpoint: (id: string) => Promise<{ success: boolean; active_endpoint_id: string }>;
+    toggleEndpoint: (id: string, enabled: boolean) => Promise<{ success: boolean; endpoint: OcrModelEndpoint }>;
+    testConnection: (id: string) => Promise<{ success: boolean; message: string; status: OcrModelStatus; tested_at: string }>;
+    fetchModels: (id: string) => Promise<ModelListResult>;
+    getParseMode: () => Promise<{ mode: OcrParseMode }>;
+    setParseMode: (mode: OcrParseMode) => Promise<{ success: boolean; mode: OcrParseMode }>;
   };
   docToMd: {
     convert: (payload?: DocToMdConvertPayload) => Promise<DocToMdConvertResult>;

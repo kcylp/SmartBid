@@ -6,13 +6,21 @@ const AdmZip = require('adm-zip');
 const cheerio = require('cheerio');
 const TurndownService = require('turndown');
 const turndownPluginGfm = require('turndown-plugin-gfm');
+const { OCR_PROTOCOL_ADAPTERS, sendForOcr } = require('./ocrProtocolAdapters.cjs');
 
 const DOC_TO_MD_ROOT = path.join('workspace', 'doc-to-md');
 const SUPPORTED_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.docx', '.pdf', '.doc', '.wps', '.xls', '.xlsx', '.html', '.htm', '.pptx']);
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp']);
 const { gfm } = turndownPluginGfm;
 
-function createDocumentConversionService({ app, dialog, fetchImpl = global.fetch } = {}) {
+function createDocumentConversionService({
+  app,
+  dialog,
+  configStore,
+  fetchImpl,
+  ocrAdapters = OCR_PROTOCOL_ADAPTERS,
+  sendForOcrImpl = sendForOcr,
+} = {}) {
   if (!app?.getPath) {
     throw new Error('documentConversionService requires Electron app.getPath');
   }
@@ -118,7 +126,12 @@ function createDocumentConversionService({ app, dialog, fetchImpl = global.fetch
     });
 
     if (payload?.ocr?.requested) {
-      markdown = await appendOcrMarkdown(markdown, filePath, payload.ocr, fetchImpl);
+      markdown = await appendOcrMarkdown(markdown, filePath, payload.ocr, {
+        configStore,
+        fetchImpl,
+        ocrAdapters,
+        sendForOcrImpl,
+      });
     }
 
     markdown = normalizeMarkdown(markdown);
@@ -384,42 +397,72 @@ async function savePptxImage(entry, imageResolver, sourceName) {
   return imageResolver({ buffer, mime: mimeFromPath(entry.entryName), sourceName: sourceName || entry.entryName });
 }
 
-async function appendOcrMarkdown(markdown, filePath, ocr, fetchImpl) {
+async function appendOcrMarkdown(markdown, filePath, ocr, dependencies = {}) {
   if (!ocr?.confirmed) {
     throw new Error('OCR 会把文件内容发送至外部服务，请确认合规告知后再继续');
   }
-  if (!fetchImpl) throw new Error('当前运行环境不支持调用 OCR 服务');
-  const endpoint = normalizeOcrEndpoint(ocr.endpoint || ocr.baseUrl);
-  const apiKey = String(ocr.apiKey || '').trim();
-  const model = String(ocr.model || '').trim();
-  if (!endpoint || !apiKey || !model) throw new Error('请填写 OCR 服务地址、API Key 和模型名称');
+  if (!dependencies.configStore?.load) throw new Error('OCR 配置中心不可用');
+
+  const endpointId = String(ocr.endpoint_id || '').trim();
+  if (!endpointId) throw new Error('请选择 OCR 配置端点');
+  const config = dependencies.configStore.load();
+  const endpoints = Array.isArray(config?.ocr_model_endpoints) ? config.ocr_model_endpoints : [];
+  const endpoint = endpoints.find((item) => item?.id === endpointId);
+  if (!endpoint) throw new Error('所选 OCR 配置端点不存在');
+  if (endpoint.enabled === false) throw new Error('所选 OCR 配置端点已禁用');
+
+  const adapter = dependencies.ocrAdapters?.[endpoint.protocol];
+  if (!adapter) throw new Error('所选 OCR 配置端点协议不受支持');
+  const baseUrl = String(endpoint.base_url || '').trim();
+  const apiKey = String(endpoint.api_key || '').trim();
+  const model = String(endpoint.active_model_id || '').trim();
+  if (!baseUrl || !apiKey || !model) throw new Error('OCR 配置端点缺少服务地址、API Key 或模型名称');
 
   const buffer = await fs.readFile(filePath);
   const mime = mimeFromPath(filePath);
-  const prompt = String(ocr.prompt || '请对该文件进行 OCR，保留全部可见文字、表格信息和列表结构，输出 Markdown。').trim();
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
-        ],
-      }],
-    }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`OCR 服务调用失败：HTTP ${response.status} ${result.error?.message || ''}`.trim());
-  const content = result.choices?.[0]?.message?.content;
-  const text = Array.isArray(content) ? content.map((item) => item?.text || '').join('\n') : String(content || '').trim();
+  const prompt = String(ocr.prompt || endpoint.default_prompt || '请对该文件进行 OCR，保留全部可见文字、表格信息和列表结构，输出 Markdown。').trim();
+  const request = { baseUrl, apiKey, model, imageBuffer: buffer, mimeType: mime, prompt };
+  if (dependencies.fetchImpl) request.fetchImpl = dependencies.fetchImpl;
+  const result = await dependencies.sendForOcrImpl(adapter, request);
+  if (!result?.success) throw new Error(String(result?.error || 'OCR 服务调用失败'));
+  const text = String(result.text || '').trim();
   if (!text) throw new Error('OCR 服务未返回可用 Markdown 内容');
   return normalizeMarkdown(`${markdown}\n\n## OCR 增强结果\n\n${text}`);
+}
+
+async function detectTextLayer(filePath) {
+  if (path.extname(String(filePath || '')).toLowerCase() !== '.pdf') {
+    return { has_text_layer: false, page_count: 0, pages: [] };
+  }
+
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const buffer = await fs.readFile(filePath);
+  const loadingTask = getDocument({ data: new Uint8Array(buffer), disableWorker: true });
+  const document = await loadingTask.promise;
+  try {
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const textLength = (content.items || []).reduce(
+        (total, item) => total + String(item?.str || '').trim().length,
+        0
+      );
+      pages.push({
+        page_number: pageNumber,
+        has_text: textLength > 0,
+        text_length: textLength,
+      });
+      page.cleanup?.();
+    }
+    return {
+      has_text_layer: pages.some((page) => page.has_text),
+      page_count: pages.length,
+      pages,
+    };
+  } finally {
+    await document.destroy();
+  }
 }
 
 function normalizeOcrEndpoint(value) {
@@ -565,6 +608,7 @@ async function copyDir(source, target) {
 module.exports = {
   createDocumentConversionService,
   convertFileToMarkdown,
+  detectTextLayer,
   normalizeOcrEndpoint,
   SUPPORTED_EXTENSIONS,
 };

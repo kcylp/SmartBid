@@ -74,6 +74,17 @@ const bridge = {
     listModels: (config) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_LIST_MODELS, config),
     openConfigFolder: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_OPEN_CONFIG_FOLDER),
   },
+  ocrConfig: {
+    getEndpoints: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET_OCR_ENDPOINTS),
+    saveEndpoint: (endpoint) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SAVE_OCR_ENDPOINT, endpoint),
+    deleteEndpoint: (id) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_DELETE_OCR_ENDPOINT, id),
+    setActiveEndpoint: (id) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET_ACTIVE_OCR_ENDPOINT, id),
+    toggleEndpoint: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_TOGGLE_OCR_ENDPOINT, id, enabled),
+    testConnection: (id) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_TEST_OCR, id),
+    fetchModels: (id) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_FETCH_OCR_MODELS, id),
+    getParseMode: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET_OCR_PARSE_MODE),
+    setParseMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET_OCR_PARSE_MODE, mode),
+  },
   docToMd: {
     convert: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_CONVERT, payload || {}),
     list: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_LIST, payload || {}),

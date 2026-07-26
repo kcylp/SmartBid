@@ -31,11 +31,14 @@ export interface DocToMdListResult {
 export interface DocToMdOcrRequest {
   requested?: boolean;
   confirmed?: boolean;
-  endpoint?: string;
-  baseUrl?: string;
-  apiKey?: string;
-  model?: string;
+  endpoint_id?: string;
   prompt?: string;
+  /** @deprecated TASK-004 replaces the legacy renderer form with endpoint selection. */
+  endpoint?: string;
+  /** @deprecated Ignored by the Electron OCR service. */
+  apiKey?: string;
+  /** @deprecated Ignored by the Electron OCR service. */
+  model?: string;
 }
 
 export interface DocToMdConvertPayload {

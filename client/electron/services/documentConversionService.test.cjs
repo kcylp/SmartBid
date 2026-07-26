@@ -39,12 +39,12 @@ function createSimplePdf(text) {
   return Buffer.from(body, 'latin1');
 }
 
-async function createHarness(fetchImpl = null) {
+async function createHarness(fetchImpl = null, configStore = null) {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'smartbid-doc-to-md-'));
   const inputDir = path.join(root, 'input');
   await fsp.mkdir(inputDir, { recursive: true });
   const app = { getPath: () => root };
-  const service = createDocumentConversionService({ app, dialog: null, fetchImpl });
+  const service = createDocumentConversionService({ app, dialog: null, fetchImpl, configStore });
   return { root, inputDir, service };
 }
 
@@ -156,7 +156,7 @@ test('ocr requires explicit compliance confirmation and normalizes endpoints', a
   assert.equal(normalizeOcrEndpoint('https://api.example.com/v1/chat/completions'), 'https://api.example.com/v1/chat/completions');
 });
 
-test('confirmed ocr calls the configured endpoint, merges markdown, and does not persist the api key', async (t) => {
+test('confirmed ocr resolves the configured endpoint, merges markdown, and does not persist api keys', async (t) => {
   const requests = [];
   const fetchImpl = async (endpoint, options) => {
     requests.push({ endpoint, options });
@@ -166,7 +166,20 @@ test('confirmed ocr calls the configured endpoint, merges markdown, and does not
       json: async () => ({ choices: [{ message: { content: '# OCR 识别结果\n\n设备型号 KJ-01' } }] }),
     };
   };
-  const { root, inputDir, service } = await createHarness(fetchImpl);
+  const configStore = {
+    load: () => ({
+      ocr_model_endpoints: [{
+        id: 'ocr-main',
+        protocol: 'openai-chat',
+        base_url: 'https://api.example.com/v1',
+        api_key: 'stored-only-secret',
+        active_model_id: 'vision-model',
+        default_prompt: 'Read the document',
+        enabled: true,
+      }],
+    }),
+  };
+  const { root, inputDir, service } = await createHarness(fetchImpl, configStore);
   t.after(() => fsp.rm(root, { recursive: true, force: true }));
   const pdfPath = path.join(inputDir, '扫描技术要求.pdf');
   await fsp.writeFile(pdfPath, createSimplePdf('scanned requirement'));
@@ -176,9 +189,8 @@ test('confirmed ocr calls the configured endpoint, merges markdown, and does not
     ocr: {
       requested: true,
       confirmed: true,
-      endpoint: 'https://api.example.com',
-      apiKey: 'test-only-secret',
-      model: 'vision-model',
+      endpoint_id: 'ocr-main',
+      apiKey: 'renderer-must-not-be-used',
     },
   });
 
@@ -186,9 +198,9 @@ test('confirmed ocr calls the configured endpoint, merges markdown, and does not
   assert.match(result.records[0].markdown, /设备型号 KJ-01/);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].endpoint, 'https://api.example.com/v1/chat/completions');
-  assert.equal(requests[0].options.headers.Authorization, 'Bearer test-only-secret');
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer stored-only-secret');
   const indexText = await fsp.readFile(path.join(service.getRootDir(), 'index.json'), 'utf8');
-  assert.doesNotMatch(indexText, /test-only-secret/);
+  assert.doesNotMatch(indexText, /stored-only-secret|renderer-must-not-be-used/);
 });
 
 test('doc-to-md ipc catalog, preload bridge, and main registration stay aligned', () => {

@@ -4,6 +4,7 @@ const { registerAgentIpc } = require('./agentIpc.cjs');
 const { registerAiIpc } = require('./aiIpc.cjs');
 const { registerBidWritingIpc } = require('./bidWritingIpc.cjs');
 const { registerConfigIpc } = require('./configIpc.cjs');
+const { registerOcrConfigIpc } = require('./ocrConfigIpc.cjs');
 const { registerDeveloperIpc } = require('./developerIpc.cjs');
 const { registerDuplicateCheckIpc } = require('./duplicateCheckIpc.cjs');
 const { registerDocumentConversionIpc } = require('./documentConversionIpc.cjs');
@@ -32,6 +33,7 @@ const { createAgentService } = require('../services/agentService.cjs');
 const { createAiService } = require('../services/aiService.cjs');
 const { createBidWritingWorkspace } = require('../services/bidWritingWorkspace.cjs');
 const { createConfigStore } = require('../services/configStore.cjs');
+const { createOcrConfigService } = require('../services/ocrConfigService.cjs');
 const { createDeveloperExpansionReplaceTestService } = require('../services/developerExpansionReplaceTest.cjs');
 const { createDuplicateCheckService } = require('../services/duplicateCheckService.cjs');
 const { createDuplicateCheckStore } = require('../services/duplicateCheckStore.cjs');
@@ -276,7 +278,8 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
   const developerExpansionReplaceTestService = createDeveloperExpansionReplaceTestService({ aiService });
   const agentService = createAgentService({ app, configStore, mainWindow });
   const fileService = createFileService({ app, configStore });
-  const documentConversionService = createDocumentConversionService({ app, dialog });
+  const ocrConfigService = createOcrConfigService({ configStore });
+  const documentConversionService = createDocumentConversionService({ app, dialog, configStore });
   const bidWritingWorkspace = createBidWritingWorkspace({ app, fileService, aiService });
   let workspaceDatabaseServices = null;
   const exportBrandService = {
@@ -360,6 +363,7 @@ function registerIpcHandlers({ app, mainWindow, checkAndDownloadUpdate, triggerU
       }
     },
   });
+  registerOcrConfigIpc({ ocrConfigService });
   registerDeveloperIpc({ configStore, aiService, openDeveloperTokenStatsWindow, developerExpansionReplaceTestService });
   registerLicenseIpc({ licenseService });
   registerAiIpc({ aiService });
