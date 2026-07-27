@@ -6,8 +6,33 @@ const AdmZip = require('adm-zip');
 const cheerio = require('cheerio');
 const TurndownService = require('turndown');
 const turndownPluginGfm = require('turndown-plugin-gfm');
-const { createCanvas } = require('@napi-rs/canvas');
+const { createRequire } = require('node:module');
 const { OCR_PROTOCOL_ADAPTERS, sendForOcr } = require('./ocrProtocolAdapters.cjs');
+
+// pdfjs-dist ships its own nested copy of @napi-rs/canvas, which differs from the
+// project's top-level copy. page.render() feeds pdfjs-created globals
+// (DOMMatrix/Path2D/ImageData) into the canvas context; when that context comes
+// from a different native addon version, the mismatched native modules crash the
+// Electron process during render with no JS stack. Resolve @napi-rs/canvas from
+// pdfjs-dist's own dependency context so both halves share one native instance.
+// This also survives future npm dedupe because it keys off pdfjs-dist itself.
+function loadPdfRenderCanvas() {
+  const pdfjsRequire = createRequire(require.resolve('pdfjs-dist/package.json'));
+  const canvasPackagePath = pdfjsRequire.resolve('@napi-rs/canvas/package.json');
+  const canvasRequire = createRequire(canvasPackagePath);
+  return {
+    createCanvas: canvasRequire('.').createCanvas,
+    packagePath: canvasPackagePath,
+    version: canvasRequire('./package.json').version,
+  };
+}
+
+const pdfRenderCanvas = loadPdfRenderCanvas();
+const { createCanvas } = pdfRenderCanvas;
+
+function getPdfRenderCanvasInfo() {
+  return { packagePath: pdfRenderCanvas.packagePath, version: pdfRenderCanvas.version };
+}
 
 const DOC_TO_MD_ROOT = path.join('workspace', 'doc-to-md');
 const SUPPORTED_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.docx', '.pdf', '.doc', '.wps', '.xls', '.xlsx', '.html', '.htm', '.pptx']);
@@ -795,6 +820,7 @@ async function copyDir(source, target) {
 
 module.exports = {
   createDocumentConversionService,
+  getPdfRenderCanvasInfo,
   convertFileToMarkdown,
   detectTextLayer,
   normalizeOcrEndpoint,
