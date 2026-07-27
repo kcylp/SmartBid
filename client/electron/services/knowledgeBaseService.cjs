@@ -50,6 +50,29 @@ function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+// Electron's bundled Node.js differs from standalone Node: fs.rmSync with
+// { recursive: true, force: true } still throws EPERM on files carrying the
+// Windows ReadOnly attribute (standalone Node clears it first). Uploaded
+// documents can contain ReadOnly files (e.g. PDFs copied from read-only
+// sources), so we must clear the attribute recursively before removing.
+function clearReadOnlyRecursive(target) {
+  let stat;
+  try { stat = fs.statSync(target); } catch { return; }
+  if ((stat.mode & 0o200) === 0) {
+    try { fs.chmodSync(target, stat.mode | 0o200); } catch { /* best effort */ }
+  }
+  if (stat.isDirectory()) {
+    for (const name of fs.readdirSync(target)) {
+      clearReadOnlyRecursive(path.join(target, name));
+    }
+  }
+}
+
+function removePathSafely(target) {
+  clearReadOnlyRecursive(target);
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
 function getDebugLogsDir(app) {
   return path.join(app.getPath('userData'), 'logs', 'knowledge-base');
 }
@@ -2123,10 +2146,10 @@ function createKnowledgeBaseService({ app, aiService, configStore, knowledgeBase
 
       for (const document of documentsToDelete) {
         deleteImportedImageBatches(app, `knowledge-${document.id}`);
-        fs.rmSync(fromRelative(baseDir, document.document_dir), { recursive: true, force: true });
+        removePathSafely(fromRelative(baseDir, document.document_dir));
         fs.rmSync(getDebugLogPath(app, document.id), { force: true });
       }
-      fs.rmSync(fromRelative(baseDir, path.join('folders', folderId)), { recursive: true, force: true });
+      removePathSafely(fromRelative(baseDir, path.join('folders', folderId)));
       knowledgeBaseStore.deleteFolder(folderId);
       return { success: true, message: `已删除文件夹“${folder.name}”及 ${documentsToDelete.length} 个文档` };
     },
@@ -2138,7 +2161,7 @@ function createKnowledgeBaseService({ app, aiService, configStore, knowledgeBase
       }
 
       deleteImportedImageBatches(app, `knowledge-${documentId}`);
-      fs.rmSync(fromRelative(baseDir, document.document_dir), { recursive: true, force: true });
+      removePathSafely(fromRelative(baseDir, document.document_dir));
       fs.rmSync(getDebugLogPath(app, documentId), { force: true });
       knowledgeBaseStore.deleteDocument(documentId);
       return { success: true, message: `已删除文档“${document.file_name}”` };
@@ -2302,6 +2325,8 @@ function createKnowledgeBaseService({ app, aiService, configStore, knowledgeBase
 module.exports = {
   createKnowledgeBaseService,
   _internals: {
+    removePathSafely,
+    clearReadOnlyRecursive,
     createRawBlocks,
     mergeSemanticBlocks,
     filterBlocks,
