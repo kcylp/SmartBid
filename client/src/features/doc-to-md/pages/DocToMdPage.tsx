@@ -37,7 +37,7 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
   const [ocrConfigLoading, setOcrConfigLoading] = useState(false);
   const { showToast } = useToast();
   const { confirm, prompt } = useConfirm();
-  const { listResult, selectedRecord, loading, convert, read, save, updateTags, remove } = useConversion(activeTag);
+  const { listResult, selectedRecord, loading, convert, read, save, updateTags, remove, removeMany } = useConversion(activeTag);
 
   useEffect(() => {
     trackPageView('doc-to-md/home');
@@ -157,20 +157,38 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
     }
   }
 
-  async function handleDelete() {
-    if (!selectedRecord) return;
+  async function handleDelete(record: DocToMdRecord) {
     const ok = await confirm({
       title: '删除转换记录',
-      message: `确定删除“${selectedRecord.source_name}”及其转换后的 Markdown 和图片吗？`,
+      message: `确定删除“${record.source_name}”及其转换后的 Markdown 和图片吗？`,
       confirmLabel: '删除',
       tone: 'danger',
     });
     if (!ok) return;
     try {
-      await remove(selectedRecord.id);
+      await remove(record.id);
+      setSelectedIds((ids) => ids.filter((id) => id !== record.id));
       showToast('转换记录已删除', 'success');
     } catch (error) {
       showToast(error instanceof Error ? error.message : '删除失败', 'error');
+    }
+  }
+
+  async function handleDeleteSelected() {
+    if (selectedIds.length === 0) return;
+    const ok = await confirm({
+      title: '批量删除转换记录',
+      message: `确定删除选中的 ${selectedIds.length} 条记录及其转换后的 Markdown 和图片吗？`,
+      confirmLabel: '删除选中',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await removeMany(selectedIds);
+      setSelectedIds([]);
+      showToast(`已删除 ${selectedIds.length} 条转换记录`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '批量删除失败', 'error');
     }
   }
 
@@ -203,17 +221,25 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
         <section className="doc-md-history-panel panel">
           <div className="doc-md-panel-head">
             <strong>转换历史</strong>
-            <span>{loading ? '读取中' : `${records.length} 条`}</span>
+            <div className="doc-md-history-actions">
+              <span>{loading ? '读取中' : `${records.length} 条`}</span>
+              <button
+                type="button"
+                className="secondary-action is-danger"
+                onClick={() => void handleDeleteSelected()}
+                disabled={selectedCount === 0}
+              >
+                删除选中{selectedCount ? ` (${selectedCount})` : ''}
+              </button>
+            </div>
           </div>
           <div className="doc-md-history-list">
             {loading ? (
               <div className="doc-md-empty-state"><strong>正在读取历史...</strong></div>
             ) : records.length ? records.map((record) => (
-              <button
-                type="button"
+              <div
                 key={record.id}
                 className={`doc-md-history-item ${selectedRecord?.id === record.id ? 'is-active' : ''}`}
-                onClick={() => void handleRead(record)}
               >
                 <input
                   type="checkbox"
@@ -222,13 +248,24 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
                   onClick={(event) => event.stopPropagation()}
                   aria-label={`选择 ${record.source_name}`}
                 />
-                <span className="doc-md-file-badge">{formatExt(record)}</span>
-                <span className="doc-md-history-copy">
-                  <strong title={record.source_name}>{record.source_name}</strong>
-                  <small>{formatDate(record.created_at)} · 图片 {record.metadata?.image_count || 0}</small>
-                  {record.tags.length > 0 && <em>{record.tags.join(' / ')}</em>}
-                </span>
-              </button>
+                <button type="button" className="doc-md-history-open" onClick={() => void handleRead(record)}>
+                  <span className="doc-md-file-badge">{formatExt(record)}</span>
+                  <span className="doc-md-history-copy">
+                    <strong title={record.source_name}>{record.source_name}</strong>
+                    <small>{formatDate(record.created_at)} · 图片 {record.metadata?.image_count || 0}</small>
+                    {record.tags.length > 0 && <em>{record.tags.join(' / ')}</em>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-md-history-delete"
+                  onClick={() => void handleDelete(record)}
+                  aria-label={`删除 ${record.source_name}`}
+                  title="删除此记录"
+                >
+                  删除
+                </button>
+              </div>
             )) : (
               <div className="doc-md-empty-state">
                 <strong>暂无转换记录</strong>
@@ -242,7 +279,7 @@ export default function DocToMdPage({ onOpenOcrConfig }: DocToMdPageProps) {
           record={selectedRecord}
           onExport={() => void handleExportCurrent()}
           onEditTags={() => void handleEditTags()}
-          onDelete={() => void handleDelete()}
+          onDelete={() => selectedRecord && void handleDelete(selectedRecord)}
         />
       </section>
     </div>

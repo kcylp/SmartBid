@@ -75,5 +75,7 @@ export interface DocToMdSaveResult {
 
 export interface DocToMdDeleteResult {
   success: boolean;
-  id: string;
+  id?: string;
+  ids: string[];
+  count: number;
 }

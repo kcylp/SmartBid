@@ -60,6 +60,12 @@ export function useConversion(activeTag: string) {
     await reload();
   }, [getBridge, reload, selectedRecord]);
 
+  const removeMany = useCallback(async (ids: string[]) => {
+    await getBridge().delete(ids);
+    if (selectedRecord && ids.includes(selectedRecord.id)) setSelectedRecord(null);
+    await reload();
+  }, [getBridge, reload, selectedRecord]);
+
   return {
     listResult,
     selectedRecord,
@@ -70,6 +76,7 @@ export function useConversion(activeTag: string) {
     save,
     updateTags,
     remove,
+    removeMany,
     setSelectedRecord,
   };
 }

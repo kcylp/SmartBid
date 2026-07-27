@@ -11,7 +11,7 @@ function registerDocumentConversionIpc({ documentConversionService }) {
   ipcMain.handle(IPC_CHANNELS.DOC_TO_MD_READ, (_event, id) => documentConversionService.read(id));
   ipcMain.handle(IPC_CHANNELS.DOC_TO_MD_SAVE, (_event, payload) => documentConversionService.save(payload || {}));
   ipcMain.handle(IPC_CHANNELS.DOC_TO_MD_UPDATE_TAGS, (_event, id, tags) => documentConversionService.updateTags(id, tags || []));
-  ipcMain.handle(IPC_CHANNELS.DOC_TO_MD_DELETE, (_event, id) => documentConversionService.delete(id));
+  ipcMain.handle(IPC_CHANNELS.DOC_TO_MD_DELETE, (_event, idOrIds) => documentConversionService.deleteConversion(idOrIds));
 }
 
 module.exports = { registerDocumentConversionIpc };

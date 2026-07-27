@@ -271,7 +271,7 @@
 
 .doc-md-history-item {
   display: grid;
-  grid-template-columns: auto 48px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 12px;
@@ -280,6 +280,44 @@
 .doc-md-history-item input {
   width: 16px;
   height: 16px;
+}
+
+.doc-md-history-actions,
+.doc-md-history-open {
+  display: flex;
+  align-items: center;
+}
+
+.doc-md-history-actions {
+  gap: 8px;
+}
+
+.doc-md-history-actions .secondary-action {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.doc-md-history-open {
+  min-width: 0;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.doc-md-history-delete {
+  border: 0;
+  padding: 6px;
+  background: transparent;
+  color: #be123c;
+  font-size: 12px;
+}
+
+.doc-md-history-delete:hover {
+  text-decoration: underline;
 }
 
 .doc-md-file-badge {

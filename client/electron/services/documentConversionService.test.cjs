@@ -141,6 +141,31 @@ test('filters by tags, updates tags, reads history, and exports md and zip', asy
   assert.ok(zip.getEntries().some((entry) => entry.entryName.endsWith('.md')));
 });
 
+test('deleteConversion removes single and selected conversion outputs from history and disk', async (t) => {
+  const { root, inputDir, service } = await createHarness();
+  t.after(() => fsp.rm(root, { recursive: true, force: true }));
+  const paths = ['项目A.txt', '项目B.txt', '项目C.txt'].map((name) => path.join(inputDir, name));
+  await Promise.all(paths.map((filePath, index) => fsp.writeFile(filePath, `项目 ${index + 1} 内容`, 'utf8')));
+
+  const converted = await service.convert({ filePaths: paths });
+  const [first, second, third] = converted.records;
+  const firstOutputDir = path.dirname(first.markdown_path);
+  const secondOutputDir = path.dirname(second.markdown_path);
+  const thirdOutputDir = path.dirname(third.markdown_path);
+
+  const singleResult = await service.deleteConversion(first.id);
+  assert.deepEqual(singleResult, { success: true, id: first.id, ids: [first.id], count: 1 });
+  assert.equal(fs.existsSync(firstOutputDir), false);
+
+  const batchResult = await service.deleteConversion([second.id, third.id]);
+  assert.deepEqual(batchResult, { success: true, ids: [second.id, third.id], count: 2 });
+  assert.equal(fs.existsSync(secondOutputDir), false);
+  assert.equal(fs.existsSync(thirdOutputDir), false);
+  assert.equal((await service.list()).records.length, 0);
+  const index = JSON.parse(await fsp.readFile(path.join(service.getRootDir(), 'index.json'), 'utf8'));
+  assert.deepEqual(index.records, []);
+});
+
 test('ocr requires explicit compliance confirmation and normalizes endpoints', async (t) => {
   const { root, inputDir, service } = await createHarness();
   t.after(() => fsp.rm(root, { recursive: true, force: true }));

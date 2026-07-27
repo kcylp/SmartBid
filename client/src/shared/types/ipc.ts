@@ -504,7 +504,7 @@ export interface CitichicBridge {
     read: (id: string) => Promise<DocToMdRecordWithMarkdown>;
     save: (payload: DocToMdSavePayload) => Promise<DocToMdSaveResult>;
     updateTags: (id: string, tags: string[]) => Promise<DocToMdRecord>;
-    delete: (id: string) => Promise<DocToMdDeleteResult>;
+    delete: (idOrIds: string | string[]) => Promise<DocToMdDeleteResult>;
   };
   license: {
     getStatus: () => Promise<LicenseRuntimeStatus>;

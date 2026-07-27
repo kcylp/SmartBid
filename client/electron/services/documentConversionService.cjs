@@ -286,18 +286,38 @@ function createDocumentConversionService({
     return publicRecord(record);
   }
 
-  async function remove(id) {
+  async function deleteConversion(idOrIds) {
+    const ids = [...new Set((Array.isArray(idOrIds) ? idOrIds : [idOrIds])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean))];
     const index = await readIndex();
-    const record = index.records.find((item) => item.id === id);
-    index.records = index.records.filter((item) => item.id !== id);
-    await writeIndex(index);
-    if (record?.markdown_path) {
-      await fs.rm(path.dirname(record.markdown_path), { recursive: true, force: true });
+    const idSet = new Set(ids);
+    const records = index.records.filter((item) => idSet.has(item.id));
+    for (const record of records) {
+      if (record.markdown_path) {
+        await fs.rm(path.dirname(record.markdown_path), { recursive: true, force: true });
+      }
     }
-    return { success: true, id };
+    index.records = index.records.filter((item) => !idSet.has(item.id));
+    await writeIndex(index);
+    return {
+      success: true,
+      ...(Array.isArray(idOrIds) ? {} : { id: ids[0] || '' }),
+      ids,
+      count: records.length,
+    };
   }
 
-  return { convert, list, read, save, delete: remove, updateTags, getRootDir: () => rootDir };
+  return {
+    convert,
+    list,
+    read,
+    save,
+    delete: deleteConversion,
+    deleteConversion,
+    updateTags,
+    getRootDir: () => rootDir,
+  };
 }
 
 async function convertFileToMarkdown(filePath, options = {}) {

@@ -91,7 +91,7 @@ const bridge = {
     read: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_READ, id),
     save: (payload) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_SAVE, payload || {}),
     updateTags: (id, tags) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_UPDATE_TAGS, id, tags || []),
-    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_DELETE, id),
+    delete: (idOrIds) => ipcRenderer.invoke(IPC_CHANNELS.DOC_TO_MD_DELETE, idOrIds),
   },
   license: {
     getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.LICENSE_GET_STATUS),
