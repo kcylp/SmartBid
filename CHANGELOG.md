@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 暂无。
+
+## 1.1.3 - 2026-07-26
+
 ### Added
 
 - Added the OCR configuration center and Document Parsing settings entry for OpenAI Chat/Responses Vision, Anthropic Messages Vision, Google Gemini, and compatible OCR endpoints.
