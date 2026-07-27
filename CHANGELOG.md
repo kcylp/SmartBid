@@ -4,6 +4,18 @@
 
 - 暂无。
 
+## 1.1.4 - 2026-07-27
+
+### Fixed
+
+- Fixed local Windows packages that could bundle `better-sqlite3` for Node ABI 137 instead of Electron ABI 145.
+- Windows packaging now force-rebuilds `better-sqlite3` for the bundled Electron runtime before creating artifacts.
+- Windows packaging now starts the unpacked application after packaging and blocks release when native database initialization fails.
+
+### Release reliability
+
+- Added the same forced Electron rebuild and packaged-application smoke gate to the GitHub Windows release workflow.
+
 ## 1.1.3 - 2026-07-26
 
 ### Added

@@ -118,10 +118,13 @@ jobs:
           npm run build
 
       - name: Build Windows EXE and ZIP
-        run: npx electron-builder --win nsis zip --x64 --publish never
+        run: |
+          npm run rebuild:electron
+          npx electron-builder --win nsis zip --x64 --publish never
 
       - name: Verify packaged runtime
         run: |
+          npm run smoke:packaged
           node scripts/verify-packaged-opencode-binary.cjs --platform win32 --arch x64 --release release
           node scripts/verify-packaged-opencode-tools.cjs --platform win32 --arch x64 --release release
 

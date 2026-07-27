@@ -8,11 +8,27 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(clientRoot, 'package.js
 
 test('packaging includes the shared IPC catalog and exposes a packaged artifact smoke gate', () => {
   assert.ok(packageJson.build.files.includes('shared/**/*'));
-  assert.equal(packageJson.scripts['test:packaged'], 'npm run build && electron-builder --win dir && npm run smoke:packaged');
+  assert.equal(packageJson.scripts['test:packaged'], 'npm run build && npm run rebuild:electron && electron-builder --win dir && npm run smoke:packaged');
   assert.equal(packageJson.scripts['smoke:packaged'], 'electron scripts/packaged-artifact-smoke.cjs');
   assert.ok(fs.existsSync(path.join(clientRoot, 'scripts', 'packaged-artifact-smoke.cjs')));
   const smokeSource = fs.readFileSync(path.join(clientRoot, 'scripts', 'packaged-artifact-smoke.cjs'), 'utf8');
   assert.match(smokeSource, /process\.exit\(0\)/);
+});
+
+test('Windows packaging force-rebuilds native modules and smoke-tests the packaged app', () => {
+  assert.equal(
+    packageJson.scripts['dist:win'],
+    'npm run generate-build-attestation && npm run build && npm run verify:no-private-ai-config && npm run verify:branding && npm run rebuild:electron && electron-builder --win && npm run smoke:packaged',
+  );
+  assert.equal(
+    packageJson.scripts['test:packaged'],
+    'npm run build && npm run rebuild:electron && electron-builder --win dir && npm run smoke:packaged',
+  );
+
+  const workflowPath = path.resolve(clientRoot, '..', '.github', 'workflows', 'release.yml');
+  const workflowSource = fs.readFileSync(workflowPath, 'utf8');
+  assert.match(workflowSource, /Build Windows EXE and ZIP[\s\S]*?npm run rebuild:electron[\s\S]*?electron-builder --win nsis zip/);
+  assert.match(workflowSource, /Verify packaged runtime[\s\S]*?npm run smoke:packaged/);
 });
 
 test('@electron/rebuild is a direct development dependency', () => {
