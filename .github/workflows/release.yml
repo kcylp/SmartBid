@@ -141,18 +141,18 @@ jobs:
             fi
           elif grep -q "HTTP 404" "$ERROR_FILE"; then
             PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-            gh release create "$TAG_NAME" --title "中信重工开诚智能投标专用 $PACKAGE_VERSION" --generate-notes --draft
+            gh release create "$TAG_NAME" --title "SmartBid $PACKAGE_VERSION" --generate-notes --draft
           else
             cat "$ERROR_FILE"
             exit 1
           fi
 
           PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-          ARTIFACT_BASE="CITICHIC-Bid-$PACKAGE_VERSION-win-x64"
+          ARTIFACT_BASE="SmartBid-$PACKAGE_VERSION-win-x64"
           gh release upload "$TAG_NAME" \
             "release/$ARTIFACT_BASE.exe" \
             "release/$ARTIFACT_BASE.zip" \
             "release/$ARTIFACT_BASE.exe.blockmap" \
             "release/latest.yml" \
             --clobber
-          gh release edit "$TAG_NAME" --title "中信重工开诚智能投标专用 $PACKAGE_VERSION" --draft=false --prerelease=false
+          gh release edit "$TAG_NAME" --title "SmartBid $PACKAGE_VERSION" --draft=false --prerelease=false --latest
