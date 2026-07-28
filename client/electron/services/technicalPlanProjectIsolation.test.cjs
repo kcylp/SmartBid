@@ -7,7 +7,7 @@ const Database = require('better-sqlite3');
 
 const { createSqliteDatabase, schemaVersion } = require('./sqliteDatabase.cjs');
 const { createTechnicalPlanStore } = require('./technicalPlanStore.cjs');
-const { getGeneratedImagesDir } = require('../utils/paths.cjs');
+const { resolveAssetPath } = require('../utils/assetRoots.cjs');
 
 function createHarness() {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citichic-technical-plan-project-'));
@@ -31,14 +31,6 @@ function createHarness() {
       fs.rmSync(userDataDir, { recursive: true, force: true });
     },
   };
-}
-
-function resolveGeneratedAssetUrl(app, assetUrl) {
-  const url = new URL(assetUrl);
-  assert.equal(url.protocol, 'citichic-asset:');
-  assert.equal(url.hostname, 'generated-images');
-  const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
-  return path.resolve(getGeneratedImagesDir(app), relativePath);
 }
 
 function successfulTask(type, taskId) {
@@ -163,7 +155,7 @@ test('project illustration asset URL resolves to the PNG file that was actually 
       buffer: Buffer.from('project-x-png'),
     });
 
-    assert.equal(resolveGeneratedAssetUrl(harness.app, result.assetUrl), path.resolve(result.filePath));
+    assert.equal(resolveAssetPath(harness.app, result.assetUrl), path.resolve(result.filePath));
     assert.equal(result.assetUrl.includes('..'), false);
     assert.equal(fs.readFileSync(result.filePath, 'utf8'), 'project-x-png');
   } finally {
