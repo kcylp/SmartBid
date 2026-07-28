@@ -294,9 +294,19 @@ function createDocumentConversionService({
     const idSet = new Set(ids);
     const records = index.records.filter((item) => idSet.has(item.id));
     for (const record of records) {
-      if (record.markdown_path) {
-        await fs.rm(path.dirname(record.markdown_path), { recursive: true, force: true });
+      if (typeof record.markdown_path !== 'string' || !record.markdown_path.trim()) {
+        console.warn(`[doc-to-md] Skipping cleanup for conversion ${record.id}: invalid markdown_path`);
+        continue;
       }
+      const resolvedRoot = path.resolve(rootDir);
+      const resolvedDir = path.resolve(path.dirname(record.markdown_path));
+      const relativeDir = path.relative(resolvedRoot, resolvedDir);
+      const isInsideRoot = relativeDir === '' || (!relativeDir.startsWith(`..${path.sep}`) && relativeDir !== '..' && !path.isAbsolute(relativeDir));
+      if (!isInsideRoot) {
+        console.warn(`[doc-to-md] Skipping cleanup for conversion ${record.id}: markdown_path is outside rootDir`);
+        continue;
+      }
+      await fs.rm(resolvedDir, { recursive: true, force: true });
     }
     index.records = index.records.filter((item) => !idSet.has(item.id));
     await writeIndex(index);

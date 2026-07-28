@@ -166,6 +166,61 @@ test('deleteConversion removes single and selected conversion outputs from histo
   assert.deepEqual(index.records, []);
 });
 
+test('deleteConversion skips empty and non-string markdown paths without blocking history deletion', async (t) => {
+  const { root, inputDir, service } = await createHarness();
+  t.after(() => fsp.rm(root, { recursive: true, force: true }));
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args));
+  const paths = ['empty-path.txt', 'invalid-path.txt'].map((name) => path.join(inputDir, name));
+  await Promise.all(paths.map((filePath) => fsp.writeFile(filePath, 'content', 'utf8')));
+
+  const { records } = await service.convert({ filePaths: paths });
+  const indexPath = path.join(service.getRootDir(), 'index.json');
+  const index = JSON.parse(await fsp.readFile(indexPath, 'utf8'));
+  index.records.find((record) => record.id === records[0].id).markdown_path = '';
+  index.records.find((record) => record.id === records[1].id).markdown_path = { unexpected: true };
+  await fsp.writeFile(indexPath, JSON.stringify(index, null, 2), 'utf8');
+
+  const result = await service.deleteConversion(records.map((record) => record.id));
+
+  assert.equal(result.success, true);
+  assert.equal(result.count, 2);
+  assert.equal((await service.list()).records.length, 0);
+  assert.equal(warnings.length, 2);
+});
+
+test('deleteConversion never removes a directory outside the conversion root', async (t) => {
+  const { root, inputDir, service } = await createHarness();
+  t.after(() => fsp.rm(root, { recursive: true, force: true }));
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args));
+  const inputPath = path.join(inputDir, 'traversal.txt');
+  await fsp.writeFile(inputPath, 'content', 'utf8');
+  const { record } = await service.convert({ filePaths: [inputPath] });
+  const externalDir = path.join(root, 'outside-delete-target');
+  const sentinelPath = path.join(externalDir, 'sentinel.md');
+  await fsp.mkdir(externalDir, { recursive: true });
+  await fsp.writeFile(sentinelPath, 'must survive', 'utf8');
+
+  const indexPath = path.join(service.getRootDir(), 'index.json');
+  const index = JSON.parse(await fsp.readFile(indexPath, 'utf8'));
+  index.records.find((item) => item.id === record.id).markdown_path = path.join(
+    service.getRootDir(),
+    '..',
+    '..',
+    path.basename(externalDir),
+    'sentinel.md'
+  );
+  await fsp.writeFile(indexPath, JSON.stringify(index, null, 2), 'utf8');
+
+  const result = await service.deleteConversion(record.id);
+
+  assert.deepEqual(result, { success: true, id: record.id, ids: [record.id], count: 1 });
+  assert.equal(await fsp.readFile(sentinelPath, 'utf8'), 'must survive');
+  assert.equal((await service.list()).records.length, 0);
+  assert.equal(warnings.length, 1);
+});
+
 test('ocr requires explicit compliance confirmation and normalizes endpoints', async (t) => {
   const { root, inputDir, service } = await createHarness();
   t.after(() => fsp.rm(root, { recursive: true, force: true }));
