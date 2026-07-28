@@ -245,7 +245,7 @@
   top: 50%;
   left: 50%;
   display: flex;
-  max-height: min(90vh, calc(100vh - 2rem));
+  max-height: min(720px, calc(100vh - 40px));
   flex-direction: column;
   transform: translate(-50%, -50%);
   width: 100%;
@@ -271,6 +271,7 @@
   flex: 1 1 auto;
   margin: 0 0 18px;
   overflow: auto;
+  overflow-y: auto;
   font-size: 13px;
   line-height: 1.6;
   color: var(--yb-text-soft);
@@ -343,4 +344,19 @@
 .app-dialog-btn--primary.is-danger:hover {
   color: #fff;
   filter: brightness(1.12);
+}
+
+@media (max-height: 768px) {
+  .app-dialog,
+  .content-regenerate-card,
+  .detail-help-card {
+    max-height: calc(100vh - 24px);
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .app-dialog-title,
+  .content-regenerate-card-head h2 {
+    font-size: 18px;
+  }
 }
